@@ -23,14 +23,21 @@ pub enum Action {
     ToggleSurround,
     MixVoice,
     MixGame,
+    ToggleMic,
 }
 
 /// Number of hotkey slots.
-pub const N: usize = 5;
+pub const N: usize = 6;
 
 impl Action {
-    pub const ALL: [Action; N] =
-        [Action::NextPreset, Action::PrevPreset, Action::ToggleSurround, Action::MixVoice, Action::MixGame];
+    pub const ALL: [Action; N] = [
+        Action::NextPreset,
+        Action::PrevPreset,
+        Action::ToggleSurround,
+        Action::MixVoice,
+        Action::MixGame,
+        Action::ToggleMic,
+    ];
 
     pub fn index(self) -> usize {
         self as usize

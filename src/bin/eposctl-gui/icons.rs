@@ -83,13 +83,15 @@ pub fn paint(p: &Painter, rect: Rect, icon: Icon, color: Color32) {
 }
 
 /// Tray bitmap with the logo inside the battery ring. An unknown level fills the ring.
-pub fn tray_bitmap(size: u32, battery: Option<u8>, connected: bool) -> Vec<u8> {
+/// A red dot in the corner means that the microphone is muted.
+pub fn tray_bitmap(size: u32, battery: Option<u8>, connected: bool, muted: bool) -> Vec<u8> {
     let n = size as f32;
     let ring = Ring {
         centre: n / 2.0,
         outer: n * 0.48,
         inner: n * 0.36,
         connected,
+        muted,
         accent: if connected { [0x68, 0x92, 0xFA] } else { [0x8E, 0x90, 0x99] },
         dim: [0x3A, 0x3D, 0x45],
         level: battery.map(|b| b as f32 / 100.0).unwrap_or(1.0),
@@ -103,6 +105,7 @@ struct Ring {
     outer: f32,
     inner: f32,
     connected: bool,
+    muted: bool,
     accent: [u8; 3],
     dim: [u8; 3],
     /// Bright part of the ring, 0..=1 clockwise from 12 o'clock.
@@ -136,6 +139,16 @@ impl Ring {
 
     /// Colour at offset (`fx`, `fy`) from the centre; `None` is transparent.
     fn sample(&self, fx: f32, fy: f32) -> Option<[u8; 3]> {
+        if self.muted {
+            let corner = self.centre * 0.62;
+            let d = (fx - corner).hypot(fy - corner);
+            if d <= self.centre * 0.36 {
+                return Some([0xFF, 0x45, 0x3A]);
+            }
+            if d <= self.centre * 0.46 {
+                return None; // a gap around the dot
+            }
+        }
         let d = (fx * fx + fy * fy).sqrt();
         if (self.inner..=self.outer).contains(&d) {
             // Angle clockwise from 12 o'clock, 0..1.

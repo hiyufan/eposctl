@@ -40,6 +40,14 @@ impl PresetId {
         }
     }
 
+    /// The name shown for this preset; empty for a saved preset that is gone.
+    pub fn label(self, s: &Strings, custom: &[CustomPreset]) -> String {
+        match self {
+            Self::Factory(p) => factory_label(s, p.name).to_owned(),
+            Self::Custom(i) => custom.get(i).map(|p| p.name.clone()).unwrap_or_default(),
+        }
+    }
+
     /// The sound this preset sets, `None` for a saved preset that is gone.
     pub fn sound(self, custom: &[CustomPreset]) -> Option<Sound> {
         match self {

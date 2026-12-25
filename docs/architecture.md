@@ -30,6 +30,7 @@ src/
     instance.rs window.rs       Windows plumbing
     autostart.rs dialog.rs notify.rs
     updates.rs                  looks for a newer release (state, request to GitHub)
+    mic_mute.rs osd.rs          microphone mute, the on-screen hint
     official.rs                 the official Gaming Suite: state, switching (elevated helper)
     debug.rs                    debug builds only: screenshot hooks
 ```

@@ -10,16 +10,21 @@ use crate::catalog::{self, PresetId};
 use crate::config;
 use crate::dialog;
 use crate::hotkeys::Combo;
+use crate::mic_mute;
+use crate::osd::Glyph;
 use crate::widgets::Notice;
 
 impl App {
     // ---- presets ----
 
-    pub(super) fn apply_preset(&mut self, id: PresetId) {
-        let Some(sound) = id.sound(&self.cfg.custom_presets) else { return };
-        if self.editor.apply_preset(&sound) {
+    /// True if the driver took it.
+    pub(super) fn apply_preset(&mut self, id: PresetId) -> bool {
+        let Some(sound) = id.sound(&self.cfg.custom_presets) else { return false };
+        let done = self.editor.apply_preset(&sound);
+        if done {
             self.remember();
         }
+        done
     }
 
     /// Apply the next (`dir` = 1) or previous (-1) preset in the order shown on
@@ -29,6 +34,7 @@ impl App {
         let Some(current) = self.editor.sound() else { return };
         if let Some(id) = catalog::step(&current, &self.cfg.custom_presets, dir) {
             self.apply_preset(id);
+            self.preset_hint(id);
         }
     }
 
@@ -36,6 +42,8 @@ impl App {
         self.connect();
         if let Some(on) = self.editor.settings().map(|s| !s.surround()) {
             self.apply(|s| s.set_surround(on));
+            let s = self.s();
+            self.hint(Glyph::Sound, if on { s.surround_on } else { s.surround_off });
         }
     }
 
@@ -46,6 +54,34 @@ impl App {
         if let Some(t) = &mut self.tray {
             t.set_menu(s, &presets);
         }
+    }
+
+    // ---- microphone ----
+
+    /// Mute or unmute from outside the window (hotkey, smart button, tray).
+    pub(super) fn toggle_mic(&mut self) {
+        let s = self.s();
+        let Some(muted) = self.mic_mute.toggle() else { return self.hint(Glyph::MicOff, s.mic_missing) };
+        if muted {
+            self.hint(Glyph::MicOff, s.mic_muted);
+        } else {
+            self.hint(Glyph::Mic, s.mic_live);
+        }
+        if self.cfg.mute_tone {
+            mic_mute::play_tone(muted);
+        }
+    }
+
+    // ---- on-screen hint ----
+
+    fn hint(&self, glyph: Glyph, text: &str) {
+        if self.cfg.hints {
+            self.osd.show(glyph, text);
+        }
+    }
+
+    pub(super) fn preset_hint(&self, id: PresetId) {
+        self.hint(Glyph::Sound, &id.label(self.s(), &self.cfg.custom_presets));
     }
 
     // ---- undo ----
@@ -108,7 +144,18 @@ impl App {
         if m.enabled {
             m.balance = ((m.balance + by) * 10.0).round().clamp(-10.0, 10.0) / 10.0;
             self.mark_dirty();
+            self.hint(Glyph::Sound, &self.mix_status());
         }
+    }
+
+    /// Which side of the balance is lowered, and by how much.
+    pub(super) fn mix_status(&self) -> String {
+        let (s, b) = (self.s(), self.cfg.chat_mix.balance);
+        if b.abs() < 0.005 {
+            return s.mix_center.to_owned();
+        }
+        let side = if b > 0.0 { s.mix_game } else { s.mix_voice };
+        s.mix_lowered.replace("{side}", side).replace("{pct}", &format!("{:.0}", b.abs() * 100.0))
     }
 
     // ---- battery ----

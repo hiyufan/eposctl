@@ -59,6 +59,8 @@ impl App {
                 ui.add_space(theme::CARD_SPACE);
                 widgets::card(ui, |ui| self.smart_button_panel(ui));
                 ui.add_space(theme::CARD_SPACE);
+                widgets::card(ui, |ui| self.feedback_panel(ui));
+                ui.add_space(theme::CARD_SPACE);
                 self.device_switch_panel(ui);
             }
             SettingsTab::Data => {
@@ -163,6 +165,7 @@ impl App {
             Segment::new(SmartButton::Off, s.smart_button_off),
             Segment::new(SmartButton::NextPreset, s.hk_next),
             Segment::new(SmartButton::ToggleSurround, s.hk_surround),
+            Segment::new(SmartButton::ToggleMic, s.hk_mic),
         ];
         if let Some(action) = widgets::segmented(ui, self.cfg.smart_button, &choices) {
             self.cfg.smart_button = action;

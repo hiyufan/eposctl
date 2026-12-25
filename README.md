@@ -50,7 +50,7 @@ directly, so you keep every setting without the old app or its background servic
 |---|---|
 | **Sound** | 9-band EQ you drag with the mouse, factory presets (music, esport, movie, flat), virtual 7.1 surround, reverb, undo/redo, compare to before |
 | **Game presets** | Footstep-oriented tuning for the H3PRO Hybrid in **VALORANT**, **Delta Force**, **Call of Duty** and **PUBG** ([curves and evidence](docs/game-presets.md)) |
-| **Microphone** | Noise gate, the headset's own noise reduction (off / medium / strong), sidetone, 9-band mic EQ, live level meter |
+| **Microphone** | Noise gate, the headset's own noise reduction (off / medium / strong), sidetone, 9-band mic EQ, live level meter, mute by hotkey |
 | **Your presets** | Save, overwrite, import and export as JSON; load an [AutoEQ](https://github.com/jaakkopasanen/AutoEq) or Equalizer APO file |
 | **Automation** | Switch preset when a game comes to the front, global hotkeys, move the Windows default sound devices when the headset turns off and back on |
 | **ChatMix** | Game / voice balance through the Windows volume mixer (Discord, KOOK, TeamSpeak, QQ, WeChat and more count as voice) |
@@ -158,7 +158,13 @@ downloads or installs anything by itself. Turn it off in Settings → "Check for
   used list or type `game.exe`) and the preset changes when it comes to the front.
   Other programs get the "other programs" preset, or nothing changes. Changes
   you make by hand stay until you switch to a program with a different preset.
-- **Global hotkeys** (off by default): next preset, previous preset, surround
+- **Mute the microphone** on the Mic page, from the tray menu, with a global hotkey
+  (Ctrl+Alt+M by default) or with the H3PRO's smart button. It is Windows' own mute
+  switch, so it applies to every program, and it stays as it is when eposctl quits.
+- **On-screen hint**: hotkeys, the smart button and automatic preset switches show what
+  they did at the bottom of the screen. A game in exclusive full screen covers it, so
+  muting also plays a short tone. Both can be turned off in Settings → Automation.
+- **Global hotkeys** (off by default): mute the microphone, next preset, previous preset, surround
   on/off. Defaults are Ctrl+Alt+PageDown, Ctrl+Alt+PageUp and Ctrl+Alt+Home;
   click one to record another.
 - **Switch sound devices with the headset**: the dongle stays plugged in when

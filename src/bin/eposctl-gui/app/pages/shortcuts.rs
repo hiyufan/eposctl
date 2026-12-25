@@ -22,6 +22,7 @@ impl App {
             motion::reveal(ui, "hotkeys", open, |ui| {
                 widgets::spaced_divider(ui, 8.0, 4.0);
                 let rows = [
+                    (Action::ToggleMic, s.hk_mic),
                     (Action::NextPreset, s.hk_next),
                     (Action::PrevPreset, s.hk_prev),
                     (Action::ToggleSurround, s.hk_surround),
@@ -37,6 +38,22 @@ impl App {
                 }
             });
         });
+    }
+
+    /// What confirms a hotkey, the smart button or a program switch.
+    pub(super) fn feedback_panel(&mut self, ui: &mut Ui) {
+        let s = self.s();
+        let mut v = self.cfg.hints;
+        if widgets::setting_row(ui, s.hints, s.hints_desc, &mut v, true) {
+            self.cfg.hints = v;
+            self.mark_dirty();
+        }
+        widgets::spaced_divider(ui, 4.0, 4.0);
+        let mut v = self.cfg.mute_tone;
+        if widgets::setting_row(ui, s.mute_tone, s.mute_tone_desc, &mut v, true) {
+            self.cfg.mute_tone = v;
+            self.mark_dirty();
+        }
     }
 
     /// The combination as a button that starts (or cancels) recording, with a

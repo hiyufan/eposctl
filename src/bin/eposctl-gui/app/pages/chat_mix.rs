@@ -27,12 +27,7 @@ impl App {
     fn mix_balance(&mut self, ui: &mut Ui, enabled: bool) {
         let s = self.s();
         let b = self.cfg.chat_mix.balance;
-        let value = if b.abs() < 0.005 {
-            s.mix_center.to_owned()
-        } else {
-            let side = if b > 0.0 { s.mix_game } else { s.mix_voice };
-            s.mix_lowered.replace("{side}", side).replace("{pct}", &format!("{:.0}", b.abs() * 100.0))
-        };
+        let value = self.mix_status();
         let label = |t: &str, ui: &Ui| RichText::new(t).font(theme::font(13.0)).color(theme::colors(ui).secondary);
         ui.scope(|ui| {
             ui.spacing_mut().interact_size.y = 18.0;

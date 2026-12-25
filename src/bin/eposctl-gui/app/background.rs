@@ -33,6 +33,7 @@ impl App {
         self.editor.sync(ctx.dragged_id().is_some());
         self.auto_switch(ctx);
         self.smart_button_requests();
+        self.mic_mute.poll(Instant::now());
         self.headset_status();
         self.meter(ctx);
         self.look_for_update(ctx);
@@ -73,6 +74,9 @@ impl App {
         if self.flags.take_toggle_surround() {
             self.toggle_surround();
         }
+        if self.flags.take_toggle_mic() {
+            self.toggle_mic();
+        }
         if let Some(id) = self.flags.take_preset().as_deref().and_then(PresetId::from_key) {
             self.connect();
             self.apply_preset(id);
@@ -83,7 +87,9 @@ impl App {
         let count = std::mem::take(&mut self.dev.lock().unwrap().smart_button_presses);
         let h3pro = DeviceId { vid: EPOS_VID, pid: H3PRO_DONGLE_PID };
         let action = self.cfg.smart_button;
-        if count == 0 || action == SmartButton::Off || self.editor.device() != Some(h3pro) {
+        // Muting goes through Windows; the other actions need the headset's driver.
+        let ready = action == SmartButton::ToggleMic || self.editor.device() == Some(h3pro);
+        if count == 0 || action == SmartButton::Off || !ready {
             return;
         }
         // The official app also acts on the press. Leave it in charge while running.
@@ -94,6 +100,7 @@ impl App {
             match action {
                 SmartButton::NextPreset => self.step_preset(1),
                 SmartButton::ToggleSurround => self.toggle_surround(),
+                SmartButton::ToggleMic => self.toggle_mic(),
                 SmartButton::Off => {}
             }
         }
@@ -112,6 +119,7 @@ impl App {
                 Action::ToggleSurround => self.toggle_surround(),
                 Action::MixVoice => self.nudge_mix(0.2),
                 Action::MixGame => self.nudge_mix(-0.2),
+                Action::ToggleMic => self.toggle_mic(),
             }
         }
     }
@@ -137,8 +145,10 @@ impl App {
             Next::Nothing => {}
             Next::WaitFor(wait) => ctx.request_repaint_after(wait),
             Next::Apply(rule) => {
-                if let Some(id) = PresetId::from_rule(&rule, &self.cfg.custom_presets) {
-                    self.apply_preset(id);
+                if let Some(id) = PresetId::from_rule(&rule, &self.cfg.custom_presets)
+                    && self.apply_preset(id)
+                {
+                    self.preset_hint(id);
                 }
             }
         }
@@ -169,8 +179,9 @@ impl App {
         let tip = self.tray_tooltip(name, linked, battery);
         let surround = self.editor.settings().map(eposctl::apo::Settings::surround);
         if let Some(t) = &mut self.tray {
-            t.update(battery, linked, tip);
             t.set_surround(surround);
+            t.set_muted(self.mic_mute.state());
+            t.update(battery, linked, tip);
         }
     }
 
@@ -202,14 +213,18 @@ impl App {
 
     fn tray_tooltip(&self, name: String, linked: bool, battery: Option<u8>) -> String {
         let s = self.s();
-        match (linked, battery) {
+        let mut tip = match (linked, battery) {
             (true, Some(b)) => match self.battery_left(b) {
                 Some(left) => format!("{name}\n{} {b}% ({left})", s.tray_battery),
                 None => format!("{name}\n{} {b}%", s.tray_battery),
             },
             (true, None) => name,
             _ => format!("{name}\n{}", s.tray_no_headset),
+        };
+        if self.mic_mute.state() == Some(true) {
+            tip = format!("{tip}\n{}", s.mic_muted);
         }
+        tip
     }
 
     /// Mic capture and the APO spectrum run while the Mic page is on screen.
