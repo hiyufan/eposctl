@@ -43,6 +43,7 @@ Plans, not promises. Items that need reverse engineering are marked **RE**.
 - [x] Microphone mute by hotkey, smart button and tray menu, with an on-screen hint and a tone
 - [x] Per-program rules that also carry the microphone, sidetone and balance settings
 - [x] Lower the game while voice chat is talking
+- [x] Name and battery on screen when the headset connects; pause media when it is switched off
 
 ## Research track (runs alongside the above)
 

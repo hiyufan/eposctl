@@ -61,6 +61,8 @@ impl App {
                 ui.add_space(theme::CARD_SPACE);
                 widgets::card(ui, |ui| self.feedback_panel(ui));
                 ui.add_space(theme::CARD_SPACE);
+                widgets::card(ui, |ui| self.power_panel(ui));
+                ui.add_space(theme::CARD_SPACE);
                 self.device_switch_panel(ui);
             }
             SettingsTab::Data => {

@@ -15,6 +15,7 @@ use crate::catalog::PresetId;
 use crate::config::SmartButton;
 use crate::devswitch;
 use crate::hotkeys::{self, Action, Combo};
+use crate::media;
 use crate::notify;
 
 impl App {
@@ -183,6 +184,7 @@ impl App {
         {
             self.warn_low_battery(&name, b);
         }
+        self.greet(&name, battery);
         let tip = self.tray_tooltip(name, linked, battery);
         let surround = self.editor.settings().map(eposctl::apo::Settings::surround);
         if let Some(t) = &mut self.tray {
@@ -192,9 +194,44 @@ impl App {
         }
     }
 
+    /// Show the card for a headset that just connected, once its battery level
+    /// is known or has taken too long.
+    fn greet(&mut self, name: &str, battery: Option<u8>) {
+        const PATIENCE: Duration = Duration::from_secs(5);
+        let Some(since) = self.connected else { return };
+        if battery.is_none() && since.elapsed() < PATIENCE {
+            return;
+        }
+        self.connected = None;
+        if !self.cfg.connect_card {
+            return;
+        }
+        let s = self.s();
+        let mut detail = s.linked.to_owned();
+        if let Some(b) = battery {
+            detail = format!("{detail} · {} {b}%", s.battery);
+            if let Some(left) = self.battery_left(b) {
+                detail = format!("{detail} · {left}");
+            }
+        }
+        self.osd.show_headset(name, detail, battery);
+    }
+
     fn headset_power(&mut self, event: devswitch::Event) {
-        if self.cfg.device_switch.enabled {
-            devswitch::apply(event, &self.cfg.device_switch);
+        self.connected = (event == devswitch::Event::On).then(Instant::now);
+        let pause = self.cfg.pause_on_off && event == devswitch::Event::Off { was_on: true };
+        let switch = self.cfg.device_switch.enabled.then(|| self.cfg.device_switch.clone());
+        if pause || switch.is_some() {
+            // On a thread of its own: COM work must not touch the UI thread's apartment.
+            std::thread::spawn(move || {
+                // Before the default device moves on: it tells whether the headset was in use.
+                if pause && media::plays_on_headset() {
+                    let _ = media::pause_all();
+                }
+                if let Some(cfg) = switch {
+                    devswitch::apply(event, &cfg);
+                }
+            });
         }
         // A rule applied while the headset was off could not reach it.
         if event == devswitch::Event::On

@@ -5,7 +5,7 @@
 //! - models without UI: `editor` (driver settings, undo, A/B), `catalog`
 //!   (presets), `config`, `history`, `autoswitch`, `battery`, `meters`;
 //! - background services: `worker` (HID), `foreground`, `hotkeys`, `chatmix`,
-//!   `devswitch`, `tray`, `updates`, `mic_mute`, `osd` (the on-screen hint);
+//!   `devswitch`, `tray`, `updates`, `mic_mute`, `media`, `osd` (the on-screen hint);
 //! - drawing: `widgets`, `motion`, `eq`, `peq`, `icons`, `theme`;
 //! - Windows plumbing: `instance`, `window`, `autostart`, `dialog`, `notify`;
 //! - `official`: the official EPOS Gaming Suite next to eposctl.
@@ -30,6 +30,7 @@ mod history;
 mod hotkeys;
 mod icons;
 mod instance;
+mod media;
 mod meters;
 mod mic_calibration;
 mod mic_mute;

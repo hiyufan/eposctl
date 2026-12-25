@@ -3,7 +3,7 @@
 //! - `EPOSCTL_PAGE=mic|device|settings|automation|data|peq` opens on that page.
 //! - `EPOSCTL_SCROLL=<px>` scrolls the page.
 //! - `EPOSCTL_TEST_TOAST=1` shows a sample low-battery notification.
-//! - `EPOSCTL_TEST_HINT=1` shows a sample on-screen hint.
+//! - `EPOSCTL_TEST_HINT=mic|headset` shows a sample on-screen hint.
 //! - `EPOSCTL_TEST_UPDATE=9.9.9` pretends that this is the newest release.
 //! - `EPOSCTL_SHOT=file.png` saves a screenshot once the window has settled,
 //!   then exits. `EPOSCTL_SHOT_DELAY` (seconds, default 3) and
@@ -52,8 +52,10 @@ pub fn sample_toast(s: &Strings) {
 
 /// `EPOSCTL_TEST_HINT`.
 pub fn sample_hint(s: &Strings, osd: &Osd) {
-    if std::env::var_os("EPOSCTL_TEST_HINT").is_some() {
-        osd.show(Glyph::MicOff, s.mic_muted);
+    match std::env::var("EPOSCTL_TEST_HINT").as_deref() {
+        Ok("headset") => osd.show_headset("EPOS H3PRO", format!("{} · {} 82%", s.linked, s.battery), Some(82)),
+        Ok(_) => osd.show(Glyph::MicOff, s.mic_muted),
+        Err(_) => {}
     }
 }
 

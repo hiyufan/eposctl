@@ -59,6 +59,8 @@ pub struct App {
     auto: AutoSwitch,
     devices: devswitch::Devices,
     follower: devswitch::Follower,
+    /// The headset connected then; its card waits for the battery level.
+    connected: Option<Instant>,
     battery: battery::Tracker,
     low_battery: battery::LowAlarm,
     mixer: chatmix::Mixer,
@@ -135,6 +137,7 @@ impl App {
             auto: AutoSwitch::spawn(ctx.clone()),
             devices: devswitch::Devices::new(ctx.clone()),
             follower: devswitch::Follower::default(),
+            connected: None,
             battery: battery::Tracker::default(),
             low_battery: battery::LowAlarm::default(),
             mixer: chatmix::Mixer::spawn(),

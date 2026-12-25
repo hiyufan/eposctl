@@ -177,6 +177,10 @@ downloads or installs anything by itself. Turn it off in Settings → "Check for
 - **Game / voice balance**: left makes the game louder, right makes voice chat
   louder. Volumes you set by hand stay in proportion, and turning it off puts
   them back. Two hotkeys can nudge it.
+- **Headset on and off**: when the headset connects, its name and battery appear at the
+  bottom of the screen. When you switch it off while Windows plays sound on it, music
+  and videos are paused, in any program that shows up in Windows' media controls. Both
+  can be turned off in Settings → Automation.
 - **Lower the game when teammates talk**: while a voice chat program (same list as above)
   makes sound, everything else is turned down, by 50 % unless you change it, and comes
   back up afterwards. It only looks at how loud the program is and records nothing. A
