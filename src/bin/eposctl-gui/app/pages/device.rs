@@ -25,6 +25,15 @@ impl App {
                 }
             }
         });
+        if let Some(mut on) = d.auto_power_off.filter(|_| d.linked == Some(true)) {
+            ui.add_space(theme::CARD_SPACE);
+            widgets::card(ui, |ui| {
+                let s = self.s();
+                if widgets::setting_row(ui, s.auto_power_off, s.auto_power_off_desc, &mut on, false) {
+                    let _ = self.tx.send(Cmd::SetAutoPowerOff(on));
+                }
+            });
+        }
     }
 
     /// The headset inside a ring that shows its battery, filling as the page enters.

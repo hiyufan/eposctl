@@ -46,16 +46,19 @@ Plans, not promises. Items that need reverse engineering are marked **RE**.
 - [x] Name and battery on screen when the headset connects; pause media when it is switched off
 - [x] A preset for noise cancelling on and one for off
 - [x] Play / pause on the smart button
+- [x] A warning when surround is on but Windows sends the headset something other than 7.1
+- [x] The official app's Warm and Clear voice presets for the microphone EQ
 
 ## Research track (runs alongside the above)
 
 - [x] Microphone noise reduction in the headset (`0A/11`, 0-2; values from the official UI),
       in the CLI (`eposctl noise-reduction`) and on the Mic page
-- [ ] Auto sleep on/off (`08/EF`; values known, but no getter to read the current state)
+- [x] Auto power-off on the H3PRO (`01/20` reads it, `01/1F` sets it; other models use `08/EF`),
+      in the CLI (`eposctl auto-off`) and on the Device page. Not yet tried on a headset.
 - [x] `eposctl raw` (and `raw --probe`): send read-only HID requests to decode the unknown getters
-      (`0A/12`, `0A/17`, `01/14`, `06/14`). Setters (`0A/11`, `0A/16`, `06/32`, `01/1F`)
+      (`0A/12`, `0A/17`, `01/14`, `06/14`). Setters (`0A/11`, `0A/16`, `06/32`)
       are tried one at a time with read-back, because they may persist on the headset.
-      Likely candidates: auto power-off timer, prompt volume, mute tone, ANC control.
+      Likely candidates: prompt volume, mute tone, ANC control.
 - [x] Centre frequencies of the 9 EQ bands (62.5 Hz to 16 kHz, octaves; from `EAPO.dll`),
       and AutoEQ / Equalizer APO import
 - [x] How the bands interact (the APO's 9x9 interaction matrix, from `EAPO.dll`), so imported

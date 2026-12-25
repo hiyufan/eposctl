@@ -31,6 +31,7 @@ src/
     autostart.rs dialog.rs notify.rs
     updates.rs                  looks for a newer release (state, request to GitHub)
     mic_mute.rs osd.rs          microphone mute, the on-screen hint
+    surround_input.rs           warns when Windows does not send the headset 7.1
     media.rs                    play and pause in other programs
     official.rs                 the official Gaming Suite: state, switching (elevated helper)
     debug.rs                    debug builds only: screenshot hooks

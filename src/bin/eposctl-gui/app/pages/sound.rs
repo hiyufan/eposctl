@@ -10,6 +10,7 @@ use crate::eq;
 use crate::motion;
 use crate::theme;
 use crate::widgets::{self, Side};
+use crate::window;
 
 const PRESETS_WIDTH: f32 = 212.0;
 
@@ -232,6 +233,9 @@ impl App {
         if widgets::setting_row(ui, s.surround, s.surround_desc, &mut on, true) {
             self.apply(|st| st.set_surround(on));
         }
+        if sound.surround {
+            self.surround_input_warning(ui);
+        }
         ui.add_space(12.0);
         let enabled = sound.surround;
         let value = if enabled { format!("{:.0}%", sound.reverb * 100.0) } else { s.reverb_off_hint.to_owned() };
@@ -239,6 +243,20 @@ impl App {
         let mut v = sound.reverb;
         if widgets::slider(ui, &mut v, enabled).changed() {
             self.apply(|st| st.set_reverb(v));
+        }
+    }
+
+    /// Shown while Windows sends the headset something other than 7.1.
+    fn surround_input_warning(&mut self, ui: &mut Ui) {
+        let Some(mix) = self.surround_input.wrong_format(ui.ctx()) else { return };
+        let s = self.s();
+        let text = s.surround_not_7_1.replace("{channels}", &mix.channels.to_string());
+        ui.add_space(6.0);
+        ui.label(RichText::new(text).font(theme::font(13.0)).color(theme::colors(ui).warn));
+        widgets::desc(ui, s.surround_7_1_steps);
+        ui.add_space(4.0);
+        if widgets::ghost(ui, s.surround_open_settings).clicked() {
+            window::open_playback_devices();
         }
     }
 }

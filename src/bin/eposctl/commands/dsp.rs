@@ -41,6 +41,12 @@ pub fn preset(device: Option<DeviceId>, name: &str) -> io::Result<()> {
     modify(device, |s| p.apply(s))
 }
 
+/// `mic-preset`: one of the official voice curves on the microphone EQ.
+pub fn mic_preset(device: Option<DeviceId>, name: &str) -> io::Result<()> {
+    let p = presets::find_mic(name).expect("validated by clap");
+    modify(device, |s| s.set_mic_eq(&p.eq))
+}
+
 /// The band count is enforced by clap, so this cannot fail.
 pub fn bands(v: &[f32]) -> [f32; BANDS] {
     v.try_into().expect("clap enforces the band count")

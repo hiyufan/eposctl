@@ -22,6 +22,7 @@ pub fn info() -> io::Result<()> {
     show("battery", h.battery().map(|b| format!("{b}%")));
     show("sidetone", h.sidetone().map(|s| s.to_string()));
     show("noise red.", h.noise_reduction().map(nr_name));
+    show("auto off", h.auto_power_off().map(on_off));
     Ok(())
 }
 
@@ -45,6 +46,16 @@ pub fn noise_reduction(level: Option<u16>) -> io::Result<()> {
         check("noise reduction", l, h.set_noise_reduction(l)?)?;
     }
     println!("noise reduction {}", nr_name(h.noise_reduction()?));
+    Ok(())
+}
+
+/// `auto-off [on|off]`
+pub fn auto_power_off(on: Option<bool>) -> io::Result<()> {
+    let h = Headset::open()?;
+    if let Some(on) = on {
+        h.set_auto_power_off(on)?;
+    }
+    println!("auto power-off {}", on_off(h.auto_power_off()?));
     Ok(())
 }
 
@@ -79,6 +90,10 @@ fn check(what: &str, value: u16, status: u16) -> io::Result<()> {
     } else {
         Err(io::Error::other(format!("headset rejected {what} {value} (status {status})")))
     }
+}
+
+fn on_off(on: bool) -> String {
+    if on { "on" } else { "off" }.into()
 }
 
 fn nr_name(level: u16) -> String {

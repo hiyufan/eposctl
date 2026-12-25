@@ -48,9 +48,9 @@ directly, so you keep every setting without the old app or its background servic
 
 | | |
 |---|---|
-| **Sound** | 9-band EQ you drag with the mouse, factory presets (music, esport, movie, flat), virtual 7.1 surround, reverb, undo/redo, compare to before |
+| **Sound** | 9-band EQ you drag with the mouse, factory presets (music, esport, movie, flat), virtual 7.1 surround with a check that Windows really sends 7.1, reverb, undo/redo, compare to before |
 | **Game presets** | Footstep-oriented tuning for the H3PRO Hybrid in **VALORANT**, **Delta Force**, **Call of Duty** and **PUBG** ([curves and evidence](docs/game-presets.md)) |
-| **Microphone** | Noise gate, the headset's own noise reduction (off / medium / strong), sidetone, 9-band mic EQ, live level meter, mute by hotkey |
+| **Microphone** | Noise gate, the headset's own noise reduction (off / medium / strong), sidetone, 9-band mic EQ with the official Warm and Clear presets, live level meter, mute by hotkey |
 | **Your presets** | Save, overwrite, import and export as JSON; load an [AutoEQ](https://github.com/jaakkopasanen/AutoEq) or Equalizer APO file |
 | **Automation** | Switch preset when a game comes to the front, global hotkeys, move the Windows default sound devices when the headset turns off and back on |
 | **ChatMix** | Game / voice balance through the Windows volume mixer (Discord, KOOK, TeamSpeak, QQ, WeChat and more count as voice) |
@@ -115,8 +115,9 @@ driver.
 <summary><b>Does it change my headset's firmware?</b></summary>
 
 No. EQ, surround, reverb and the noise gate are processed by the driver on your
-PC. The only settings eposctl sends to the headset are the sidetone level and the
-microphone noise reduction level, the same commands the official app used.
+PC. The only settings eposctl sends to the headset are the sidetone level, the
+microphone noise reduction level and the auto power-off switch, the same commands the
+official app used.
 </details>
 
 <details>
@@ -210,6 +211,7 @@ eposctl preset music             # flat | music | esport | movie
 eposctl preset valorant          # valorant | delta-force | cod | pubg
 eposctl eq 6 4 1 0 -1 0 1 4 6    # 9 speaker bands in dB (-6..6), low to high
 eposctl mic-eq 0 0 0 0 0 0 0 0 0
+eposctl mic-preset warm          # flat | warm | clear (microphone)
 eposctl eq-import ParametricEQ.txt [--mic] [--dry-run]   # best 9-band fit of any curve
 eposctl eqapo ParametricEQ.txt   # exact curve via Equalizer APO, if you installed it
 eposctl surround on
@@ -220,12 +222,13 @@ eposctl --device 1395:0303 status
 eposctl info                     # name, serial, firmware, battery, sidetone (HID)
 eposctl sidetone [0-255]         # show or set sidetone level
 eposctl noise-reduction [0-2]    # headset mic noise reduction: off, medium, strong
+eposctl auto-off [on|off]        # H3PRO: switch itself off when idle
 eposctl monitor [--raw]          # print headset events (read-only)
 eposctl report [--query]         # read-only device report for a GitHub issue
 eposctl suite [on|off]           # the official Gaming Suite's service and app (off keeps the driver)
 eposctl raw --probe              # read-only HID queries, for protocol research
 
-eposctl audio                    # Windows playback/recording devices, * = default
+eposctl audio                    # Windows playback/recording devices, * = default; channels of the headset
 eposctl audio default speaker    # make a device the default (part of its name)
 eposctl audio default mic --input
 eposctl audio sessions           # programs playing on the default device, with volume

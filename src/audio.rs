@@ -20,6 +20,7 @@ use windows::Win32::System::Com::{
 };
 use windows::core::{GUID, HRESULT, HSTRING, IUnknown, Interface, PCWSTR, PWSTR};
 
+pub mod format;
 pub mod microphone;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
