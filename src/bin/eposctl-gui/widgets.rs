@@ -5,7 +5,6 @@ use eframe::egui::{
     StrokeKind, Ui, pos2, vec2,
 };
 
-use crate::icons::{self, Icon};
 use crate::theme;
 
 /// The surface used for grouped controls.
@@ -13,7 +12,6 @@ pub fn panel(ui: &Ui) -> Frame {
     let colors = theme::colors(ui);
     Frame::new()
         .fill(colors.panel)
-        .stroke(Stroke::new(1.0, colors.line))
         .corner_radius(CornerRadius::same(theme::R_CARD))
         .inner_margin(Margin::symmetric(20, 16))
 }
@@ -26,6 +24,46 @@ pub fn card<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
             add(ui)
         })
         .inner
+}
+
+/// Which card of a `card_pair` is being filled.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Side {
+    Left,
+    Right,
+}
+
+/// Two cards side by side and equally tall, the right one `right` wide; one
+/// above the other when there is no room. `add` is called for each.
+pub fn card_pair(ui: &mut Ui, right: f32, mut add: impl FnMut(Side, &mut Ui)) {
+    let full = ui.available_rect_before_wrap();
+    if full.width() < theme::TWO_COLUMNS {
+        card(ui, |ui| add(Side::Left, ui));
+        ui.add_space(theme::CARD_SPACE);
+        card(ui, |ui| add(Side::Right, ui));
+        return;
+    }
+    let split = full.right() - right;
+    let id = ui.next_auto_id().with("card_pair");
+    // Contents set the height, so the shorter card learns it a frame later.
+    let shared: f32 = ui.data(|d| d.get_temp(id)).unwrap_or_default();
+    let mut tallest = 0.0f32;
+    let mut used = Rect::NOTHING;
+    for (side, x) in [(Side::Left, full.left()..=split - theme::GAP), (Side::Right, split..=full.right())] {
+        let rect = Rect::from_x_y_ranges(x, full.y_range());
+        let mut column = ui.new_child(egui::UiBuilder::new().id_salt((id, side == Side::Left)).max_rect(rect));
+        card(&mut column, |ui| {
+            add(side, ui);
+            tallest = tallest.max(ui.min_rect().height());
+            ui.expand_to_include_y(ui.min_rect().top() + shared);
+        });
+        used |= column.min_rect();
+    }
+    if (tallest - shared).abs() > 0.5 {
+        ui.data_mut(|d| d.insert_temp(id, tallest));
+        ui.ctx().request_repaint();
+    }
+    ui.advance_cursor_after_rect(used);
 }
 
 /// `left` on the left; `right` laid out from the right edge, vertically centred.
@@ -145,24 +183,79 @@ fn knob(ui: &Ui, centre: egui::Pos2, radius: f32, color: Color32) {
     ui.painter().circle(centre, radius, color, edge);
 }
 
-/// Preset pill. `selected` = currently applied.
-pub fn chip(ui: &mut Ui, text: &str, selected: bool) -> Response {
-    const R: u8 = 16;
+/// A line of a pick-one list, with a check mark on the current choice.
+pub fn list_row(ui: &mut Ui, text: &str, selected: bool) -> Response {
     let colors = theme::colors(ui);
-    let galley = ui.painter().layout_no_wrap(text.to_owned(), theme::font(14.0), Color32::PLACEHOLDER);
-    let size = vec2(galley.size().x + 28.0, theme::CONTROL_HEIGHT);
-    let (rect, resp) = ui.allocate_exact_size(size, Sense::click());
-    let (fills, fg) = if selected {
-        ([colors.accent, colors.accent_hover, colors.accent_hover], colors.on_accent)
-    } else {
-        ([colors.raised, colors.hover, colors.pressed], colors.text)
-    };
-    let (visual, fill) = button_look(ui, &resp, rect, fills);
-    ui.painter().rect_filled(visual, CornerRadius::same(R), fill);
-    ui.painter().galley(rect.center() - galley.size() / 2.0, galley, fg);
-    focus_ring(ui, &resp, rect, R);
+    let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), LIST_ROW_H), Sense::click());
+    // Text lines up with the captions; the highlight reaches past it.
+    let row = rect.expand2(vec2(10.0, 0.0));
+    let rest = if selected { colors.accent_dim } else { colors.panel };
+    let on = if selected { colors.accent_dim } else { colors.raised };
+    let (visual, fill) = button_look(ui, &resp, row, [rest, on, colors.hover]);
+    ui.painter().rect_filled(visual, CornerRadius::same(theme::R_SMALL), fill);
+    let fg = if selected { colors.tint } else { colors.text };
+    let width = rect.width() - 20.0;
+    let galley = RichText::new(text).font(theme::font(14.0));
+    let galley = egui::WidgetText::from(galley).into_galley(
+        ui,
+        Some(egui::TextWrapMode::Truncate),
+        width,
+        egui::TextStyle::Body,
+    );
+    ui.painter().galley(pos2(rect.left(), rect.center().y - galley.size().y / 2.0), galley, fg);
+    if selected {
+        let c = pos2(rect.right() - 6.0, rect.center().y);
+        let mark = vec![c + vec2(-5.0, 0.0), c + vec2(-1.5, 3.5), c + vec2(5.0, -4.0)];
+        ui.painter().line(mark, Stroke::new(1.8, colors.tint));
+    }
+    focus_ring(ui, &resp, row, theme::R_SMALL);
     pointing_hand(ui, &resp);
     resp
+}
+
+pub const LIST_ROW_H: f32 = 30.0;
+
+/// Small grey caption above part of a list.
+pub fn caption(ui: &mut Ui, text: &str) {
+    let color = theme::colors(ui).subdued;
+    ui.label(RichText::new(text).font(theme::font(12.0)).color(color));
+}
+
+/// A line that opens and closes the details below it.
+pub fn disclosure(ui: &mut Ui, text: &str, open: &mut bool) {
+    let colors = theme::colors(ui);
+    let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), LIST_ROW_H), Sense::click());
+    if resp.clicked() {
+        *open = !*open;
+    }
+    let fg = if resp.hovered() { colors.text } else { colors.secondary };
+    let font = theme::font(13.0);
+    ui.painter().text(rect.left_center(), egui::Align2::LEFT_CENTER, text, font, fg);
+    // Points right when closed and turns down when open.
+    let turn =
+        egui::emath::Rot2::from_angle(ui.ctx().animate_bool_responsive(resp.id, *open) * std::f32::consts::FRAC_PI_2);
+    let c = pos2(rect.right() - 6.0, rect.center().y);
+    let mark = [vec2(-2.0, -4.0), vec2(2.0, 0.0), vec2(-2.0, 4.0)].map(|v| c + turn * v);
+    ui.painter().line(mark.to_vec(), Stroke::new(1.5, fg));
+    focus_ring(ui, &resp, rect, theme::R_SMALL);
+    pointing_hand(ui, &resp);
+}
+
+/// Square button with three dots that opens a menu of less common actions.
+pub fn more_menu(ui: &mut Ui, add: impl FnOnce(&mut Ui)) {
+    let colors = theme::colors(ui);
+    let (rect, resp) = ui.allocate_exact_size(vec2(1.0, 1.0) * theme::CONTROL_HEIGHT, Sense::click());
+    let (visual, fill) = button_look(ui, &resp, rect, [colors.raised, colors.hover, colors.pressed]);
+    ui.painter().rect_filled(visual, CornerRadius::same(theme::R_SMALL), fill);
+    for dx in [-5.0, 0.0, 5.0] {
+        ui.painter().circle_filled(rect.center() + vec2(dx, 0.0), 1.5, colors.text);
+    }
+    focus_ring(ui, &resp, rect, theme::R_SMALL);
+    pointing_hand(ui, &resp);
+    egui::Popup::menu(&resp).show(|ui| {
+        ui.set_min_width(140.0);
+        add(ui);
+    });
 }
 
 /// Lightweight action button for secondary controls.
@@ -378,6 +471,16 @@ fn slider_input(ui: &Ui, resp: &Response, rail: Rect, value: &mut f32) -> bool {
     *value != before
 }
 
+/// Small label and value above a slider that belongs to the card's heading.
+pub fn value_row(ui: &mut Ui, label: &str, value: &str) {
+    let color = theme::colors(ui).secondary;
+    ui.scope(|ui| {
+        ui.spacing_mut().interact_size.y = 18.0;
+        let text = |t: &str| RichText::new(t).font(theme::font(13.0)).color(color);
+        split_row(ui, |ui| _ = ui.label(text(label)), |ui| _ = ui.label(text(value)));
+    });
+}
+
 /// Title on the left, optional right-aligned value, used above a slider.
 pub fn row_title(ui: &mut Ui, title: &str, value: Option<String>, enabled: bool) {
     let colors = theme::colors(ui);
@@ -471,16 +574,6 @@ pub fn spinner(ui: &mut Ui) {
     ui.ctx().request_repaint();
 }
 
-/// Heading above a group of cards.
-pub fn section(ui: &mut Ui, text: &str) {
-    let colors = theme::colors(ui);
-    ui.horizontal(|ui| {
-        ui.spacing_mut().interact_size.y = 20.0;
-        ui.add_space(4.0);
-        ui.label(RichText::new(text).font(theme::font_strong(14.0)).color(colors.secondary));
-    });
-}
-
 /// Up and down chevrons for a drop-down, which opens over the button.
 pub fn chevrons(ui: &Ui, rect: Rect, _: &egui::style::WidgetVisuals, _: bool) {
     let stroke = Stroke::new(1.5, theme::colors(ui).secondary);
@@ -489,12 +582,6 @@ pub fn chevrons(ui: &Ui, rect: Rect, _: &egui::style::WidgetVisuals, _: bool) {
         let y = c.y + dir * 2.5;
         ui.painter().line(vec![pos2(c.x - 3.0, y), pos2(c.x, y + dir * 3.0), pos2(c.x + 3.0, y)], stroke);
     }
-}
-
-/// White icon on a coloured rounded square.
-pub fn tile(p: &egui::Painter, rect: Rect, icon: Icon, color: Color32) {
-    p.rect_filled(rect, CornerRadius::same((rect.width() * 0.26) as u8), color);
-    icons::paint(p, rect.shrink(rect.width() * 0.19), icon, Color32::WHITE);
 }
 
 /// Left-aligned heading inside a card.

@@ -39,7 +39,7 @@ $env:GALLIUM_DRIVER = "llvmpipe"
 # ---- one run per page ----
 New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
 $failed = @()
-foreach ($page in "sound", "mic", "device", "settings") {
+foreach ($page in "sound", "peq", "mic", "device", "settings", "automation", "data") {
     $shot = Join-Path (Resolve-Path $OutDir) "$page.png"
     $env:EPOSCTL_PAGE = $page
     $env:EPOSCTL_SHOT = $shot

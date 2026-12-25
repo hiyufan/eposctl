@@ -66,6 +66,9 @@ impl App {
     fn peq_actions(&mut self, ui: &mut Ui, cfg: &mut PeqConfig) -> Changed {
         let s = self.s();
         let mut changed = Changed::default();
+        if self.editor.settings().is_some() && widgets::ghost(ui, "×").clicked() {
+            self.view.peq_open = false;
+        }
         if widgets::ghost(ui, s.peq_load).on_hover_text(s.peq_load_tip).clicked()
             && let Some(path) = dialog::eq_file()
         {

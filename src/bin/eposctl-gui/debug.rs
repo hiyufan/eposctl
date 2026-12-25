@@ -1,6 +1,6 @@
 //! Debug builds only: environment variables used to take the README screenshots.
 //!
-//! - `EPOSCTL_PAGE=mic|device|settings|peq` opens on that page.
+//! - `EPOSCTL_PAGE=mic|device|settings|automation|data|peq` opens on that page.
 //! - `EPOSCTL_SCROLL=<px>` scrolls the page.
 //! - `EPOSCTL_TEST_TOAST=1` shows a sample low-battery notification.
 //! - `EPOSCTL_SHOT=file.png` saves a screenshot once the window has settled,

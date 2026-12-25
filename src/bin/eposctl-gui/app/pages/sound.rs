@@ -6,8 +6,11 @@ use eposctl::apo::layout::BANDS;
 use super::super::{App, EqTarget};
 use crate::catalog::{self, PresetId};
 use crate::config::{CustomPreset, Sound};
+use crate::eq;
 use crate::theme;
-use crate::{eq, widgets};
+use crate::widgets::{self, Side};
+
+const PRESETS_WIDTH: f32 = 212.0;
 
 /// What the preset bar asked for this frame.
 #[derive(Default)]
@@ -23,58 +26,61 @@ impl App {
             self.apo_missing(ui);
             // Without the EPOS driver, Equalizer APO can still do the EQ.
             if self.view.eqapo_installed {
-                ui.add_space(theme::GAP);
+                ui.add_space(theme::CARD_SPACE);
                 self.peq_panel(ui);
             }
             return;
         };
-        widgets::card(ui, |ui| self.preset_bar(ui, &sound));
-        ui.add_space(theme::GAP);
-        self.speaker_eq_panel(ui);
-        ui.add_space(theme::GAP);
+        // The curve is as tall as the preset list next to it.
+        let rows = catalog::factory().count() + self.cfg.custom_presets.len() + 3;
+        let graph = (rows as f32 * (widgets::LIST_ROW_H + 2.0) - 70.0).clamp(260.0, 420.0);
+        widgets::card_pair(ui, PRESETS_WIDTH, |side, ui| match side {
+            Side::Left => self.speaker_eq(ui, graph),
+            Side::Right => self.preset_list(ui, &sound),
+        });
+        ui.add_space(theme::CARD_SPACE);
         if self.view.peq_open && !self.editor.is_comparing() {
             self.peq_panel(ui);
-            ui.add_space(theme::GAP);
+            ui.add_space(theme::CARD_SPACE);
         }
-        self.surround_panel(ui, &sound);
-        ui.add_space(theme::GAP);
-        self.mix_panel(ui);
+        let half = (ui.available_width() - theme::GAP) / 2.0;
+        widgets::card_pair(ui, half, |side, ui| match side {
+            Side::Left => self.surround(ui, &sound),
+            Side::Right => self.chat_mix(ui),
+        });
     }
 
     // ---- presets ----
 
-    fn preset_bar(&mut self, ui: &mut Ui, sound: &Sound) {
+    fn preset_list(&mut self, ui: &mut Ui, sound: &Sound) {
         let s = self.s();
-        widgets::heading_row(ui, s.sound_presets, |ui| {
-            if self.view.naming.is_none() && widgets::ghost(ui, &format!("+  {}", s.save_preset)).clicked() {
-                self.view.naming = Some(String::new());
-            }
-        });
+        ui.spacing_mut().item_spacing.y = 2.0;
         let mut edits = PresetEdits::default();
         for (label, game) in [(s.sound_factory_presets, false), (s.sound_game_presets, true)] {
-            let chosen = ui.horizontal_wrapped(|ui| {
-                ui.allocate_ui(eframe::egui::vec2(60.0, 20.0), |ui| widgets::desc(ui, label));
-                self.factory_chips(ui, sound, game)
-            });
-            edits.apply = chosen.inner.or(edits.apply);
+            widgets::caption(ui, label);
+            edits.apply = self.factory_rows(ui, sound, game).or(edits.apply);
+            ui.add_space(8.0);
         }
-        if !self.cfg.custom_presets.is_empty() || self.view.naming.is_some() {
-            widgets::spaced_divider(ui, 4.0, 4.0);
-            ui.horizontal_wrapped(|ui| {
-                self.custom_chips(ui, sound, &mut edits);
-                self.save_preset_field(ui, sound);
-            });
+        widgets::caption(ui, s.sound_own_presets);
+        self.custom_rows(ui, sound, &mut edits);
+        if self.view.naming.is_some() {
+            self.save_preset_field(ui, sound);
+        } else {
+            ui.add_space(4.0);
+            if widgets::ghost(ui, &format!("+  {}", s.save_preset)).clicked() {
+                self.view.naming = Some(String::new());
+            }
         }
         self.apply_preset_edits(edits, sound);
     }
 
-    /// Factory and game presets; returns the one clicked.
-    fn factory_chips(&self, ui: &mut Ui, sound: &Sound, game: bool) -> Option<PresetId> {
+    /// Factory or game presets; returns the one clicked.
+    fn factory_rows(&self, ui: &mut Ui, sound: &Sound, game: bool) -> Option<PresetId> {
         let s = self.s();
         let mut chosen = None;
         for p in catalog::factory().filter(|p| catalog::is_game(p) == game) {
             let on = sound.matches(&Sound::of_preset(p));
-            let mut r = widgets::chip(ui, catalog::factory_label(s, p.name), on);
+            let mut r = widgets::list_row(ui, catalog::factory_label(s, p.name), on);
             if game {
                 r = r.on_hover_text(s.preset_game_tip);
             }
@@ -86,10 +92,10 @@ impl App {
     }
 
     /// Saved presets, with overwrite and delete in the context menu.
-    fn custom_chips(&self, ui: &mut Ui, sound: &Sound, edits: &mut PresetEdits) {
+    fn custom_rows(&self, ui: &mut Ui, sound: &Sound, edits: &mut PresetEdits) {
         let s = self.s();
         for (i, p) in self.cfg.custom_presets.iter().enumerate() {
-            let r = widgets::chip(ui, &p.name, sound.matches(&p.sound));
+            let r = widgets::list_row(ui, &p.name, sound.matches(&p.sound));
             if r.clicked() {
                 edits.apply = Some(PresetId::Custom(i));
             }
@@ -112,20 +118,22 @@ impl App {
         let Some(name) = &mut self.view.naming else {
             return;
         };
-        let te = ui.add(widgets::text_field(name, s.preset_name_hint, 150.0));
+        ui.add_space(4.0);
+        let te = ui.add(widgets::text_field(name, s.preset_name_hint, f32::INFINITY));
         if !te.has_focus() && name.is_empty() && !te.lost_focus() {
             te.request_focus();
         }
+        ui.add_space(6.0);
         let enter = te.lost_focus() && ui.input(|i| i.key_pressed(eframe::egui::Key::Enter));
         let esc = ui.input(|i| i.key_pressed(eframe::egui::Key::Escape));
-        let save = widgets::primary(ui, s.save).clicked() || enter;
-        let cancel = widgets::ghost(ui, s.cancel).clicked() || esc;
+        let (save, cancel) =
+            ui.horizontal(|ui| (widgets::primary(ui, s.save).clicked(), widgets::ghost(ui, s.cancel).clicked())).inner;
         let trimmed = name.trim().to_owned();
-        if save && !trimmed.is_empty() {
+        if (save || enter) && !trimmed.is_empty() {
             self.cfg.custom_presets.push(CustomPreset { name: trimmed, sound: sound.clone() });
             self.view.naming = None;
             self.presets_changed();
-        } else if cancel {
+        } else if cancel || esc {
             self.view.naming = None;
         }
     }
@@ -146,29 +154,29 @@ impl App {
 
     // ---- equalizer ----
 
-    fn speaker_eq_panel(&mut self, ui: &mut Ui) {
+    fn speaker_eq(&mut self, ui: &mut Ui, height: f32) {
         let s = self.s();
-        widgets::panel(ui).show(ui, |ui| {
-            widgets::heading(ui, s.equalizer);
-            ui.add_space(8.0);
-            let editable = !self.editor.is_comparing();
-            ui.add_enabled_ui(editable, |ui| {
-                let mut g = self.editor.settings().map(eposctl::apo::Settings::speaker_eq).unwrap_or_default();
-                if eq::editor(ui, "speaker", &mut g, 230.0, None) && editable {
-                    self.apply(|st| st.set_speaker_eq(&g));
-                }
-            });
-            self.eq_notice_line(ui, EqTarget::Speaker);
-            widgets::desc(ui, s.eq_hint);
-            ui.add_space(6.0);
-            ui.horizontal_wrapped(|ui| self.speaker_eq_actions(ui));
+        widgets::heading_row(ui, s.equalizer, |ui| self.speaker_eq_actions(ui));
+        ui.add_space(8.0);
+        let editable = !self.editor.is_comparing();
+        ui.add_enabled_ui(editable, |ui| {
+            let mut g = self.editor.settings().map(eposctl::apo::Settings::speaker_eq).unwrap_or_default();
+            if eq::editor(ui, "speaker", &mut g, height, None) && editable {
+                self.apply(|st| st.set_speaker_eq(&g));
+            }
         });
+        self.eq_notice_line(ui, EqTarget::Speaker);
+        widgets::caption(ui, s.eq_hint);
     }
 
-    /// Compact toolbar underneath the graph, wrapping on smaller windows.
+    /// Right to left: the menu, then what is used while tuning.
     fn speaker_eq_actions(&mut self, ui: &mut Ui) {
         let s = self.s();
         let comparing = self.editor.is_comparing();
+        widgets::more_menu(ui, |ui| ui.add_enabled_ui(!comparing, |ui| self.speaker_eq_menu(ui)).inner);
+        if widgets::ghost_toggle(ui, s.undo, self.editor.can_undo(), false).on_hover_text(s.undo_tip).clicked() {
+            self.undo();
+        }
         let label = if comparing { s.comparing } else { s.compare };
         let enabled = comparing || self.editor.differs_from_reference();
         if widgets::ghost_toggle(ui, label, enabled, comparing).on_hover_text(s.compare_tip).clicked() {
@@ -178,19 +186,18 @@ impl App {
                 self.editor.start_compare();
             }
         }
-        if widgets::ghost_toggle(ui, s.undo, self.editor.can_undo(), false).on_hover_text(s.undo_tip).clicked() {
-            self.undo();
+    }
+
+    fn speaker_eq_menu(&mut self, ui: &mut Ui) {
+        let s = self.s();
+        if ui.button(s.peq_button).clicked() {
+            self.view.peq_open = !self.view.peq_open;
+            self.view.eqapo_installed = eposctl::eqapo::config_dir().is_some();
         }
-        if widgets::ghost_toggle(ui, s.import, !comparing, false).on_hover_text(s.eq_import_tip).clicked() {
+        if ui.button(s.import).on_hover_text(s.eq_import_tip).clicked() {
             self.import_eq(EqTarget::Speaker);
         }
-        if widgets::ghost_toggle(ui, s.peq_button, !comparing, self.view.peq_open).clicked() {
-            self.view.peq_open = !self.view.peq_open;
-            if self.view.peq_open {
-                self.view.eqapo_installed = eposctl::eqapo::config_dir().is_some();
-            }
-        }
-        if widgets::ghost_toggle(ui, s.reset, !comparing, false).clicked() {
+        if ui.button(s.reset).clicked() {
             self.apply(|st| st.set_speaker_eq(&[0.0; BANDS]));
         }
     }
@@ -208,25 +215,22 @@ impl App {
     // ---- surround ----
 
     /// Surround, with reverb beneath it because it only works with surround on.
-    fn surround_panel(&mut self, ui: &mut Ui, sound: &Sound) {
+    fn surround(&mut self, ui: &mut Ui, sound: &Sound) {
         let s = self.s();
-        let editable = !self.editor.is_comparing();
-        widgets::card(ui, |ui| {
-            if !editable {
-                ui.disable();
-            }
-            let mut on = sound.surround;
-            if widgets::setting_row(ui, s.surround, s.surround_desc, &mut on, true) {
-                self.apply(|st| st.set_surround(on));
-            }
-            widgets::spaced_divider(ui, 10.0, 10.0);
-            let enabled = sound.surround;
-            let value = if enabled { format!("{:.0}%", sound.reverb * 100.0) } else { s.reverb_off_hint.to_owned() };
-            widgets::row_title(ui, s.reverb, Some(value), enabled);
-            let mut v = sound.reverb;
-            if widgets::slider(ui, &mut v, enabled).changed() {
-                self.apply(|st| st.set_reverb(v));
-            }
-        });
+        if self.editor.is_comparing() {
+            ui.disable();
+        }
+        let mut on = sound.surround;
+        if widgets::setting_row(ui, s.surround, s.surround_desc, &mut on, true) {
+            self.apply(|st| st.set_surround(on));
+        }
+        ui.add_space(12.0);
+        let enabled = sound.surround;
+        let value = if enabled { format!("{:.0}%", sound.reverb * 100.0) } else { s.reverb_off_hint.to_owned() };
+        widgets::value_row(ui, s.reverb, &value);
+        let mut v = sound.reverb;
+        if widgets::slider(ui, &mut v, enabled).changed() {
+            self.apply(|st| st.set_reverb(v));
+        }
     }
 }

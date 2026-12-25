@@ -87,6 +87,9 @@ struct View {
     peq_open: bool,
     /// Equalizer APO is installed (checked when the panel opens).
     eqapo_installed: bool,
+    /// The list of voice chat programs is open.
+    voice_open: bool,
+    settings_tab: pages::SettingsTab,
     preset_files_notice: Option<Notice>,
     eq_notice: Option<(EqTarget, Notice)>,
     peq_notice: Option<Notice>,
@@ -146,6 +149,7 @@ impl App {
         if let Some(p) = crate::debug::start_page() {
             self.view.page = Page::from_name(&p);
             self.view.peq_open = p == "peq";
+            self.view.settings_tab = pages::SettingsTab::from_name(&p);
         }
         crate::debug::sample_toast(self.s());
     }
@@ -217,7 +221,7 @@ impl eframe::App for App {
             .resizable(false)
             .show_separator_line(false)
             .frame(Frame::new().fill(colors.sidebar).inner_margin(Margin::symmetric(12, 18)))
-            .show(ui, |ui| self.nav(ui));
+            .show(ui, |ui| self.nav(ui, &d));
 
         let margin = Margin { left: 24, right: 24, top: 24, bottom: 0 };
         egui::CentralPanel::no_frame().frame(Frame::new().fill(colors.bg).inner_margin(margin)).show(ui, |ui| {
@@ -226,7 +230,7 @@ impl eframe::App for App {
             let content = area.shrink2(vec2(pad, 0.0));
             ui.scope_builder(UiBuilder::new().max_rect(content), |ui| {
                 ui.set_width(content.width());
-                self.header(ui, &d);
+                self.header(ui);
                 ui.add_space(theme::GAP);
                 self.page(ui, &d);
             });

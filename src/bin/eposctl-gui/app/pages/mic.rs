@@ -10,7 +10,7 @@ use super::super::{App, EqTarget};
 use crate::mic_calibration::{Result as GainResult, SECONDS, Status as GainStatus};
 use crate::mic_tools::{MicStatus, RECORD_SECONDS};
 use crate::theme;
-use crate::widgets::Segment;
+use crate::widgets::{Segment, Side};
 use crate::worker::{Cmd, DevState};
 use crate::{eq, widgets};
 
@@ -27,35 +27,20 @@ fn sidetone_level(v: f32) -> u16 {
 }
 
 fn tool_hint(ui: &mut Ui, text: &str) {
-    ui.scope(|ui| {
-        if ui.available_width() < 400.0 {
-            ui.set_min_height(36.0);
-        }
-        widgets::desc(ui, text);
-    });
+    widgets::desc(ui, text);
     ui.add_space(4.0);
 }
 
 impl App {
     pub(super) fn page_mic(&mut self, ui: &mut Ui, d: &DevState) {
         let mic = self.mic_tools.status();
-        widgets::card(ui, |ui| self.mic_input(ui, &mic));
-        ui.add_space(theme::GAP);
-        self.mic_tool_cards(ui, &mic);
-        ui.add_space(theme::GAP);
         let gate = self.editor.settings().map(eposctl::apo::Settings::noise_gate);
-        widgets::card(ui, |ui| {
-            self.sidetone(ui, d);
-            if let Some(level) = d.noise_reduction.filter(|_| d.linked == Some(true)) {
-                widgets::spaced_divider(ui, 8.0, 8.0);
-                self.noise_reduction(ui, level);
-            }
-            if let Some(gate) = gate {
-                widgets::spaced_divider(ui, 8.0, 8.0);
-                self.noise_gate(ui, gate);
-            }
+        let half = (ui.available_width() - theme::GAP) / 2.0;
+        widgets::card_pair(ui, half, |side, ui| match side {
+            Side::Left => self.mic_input_tools(ui, &mic),
+            Side::Right => self.mic_processing(ui, d, gate),
         });
-        ui.add_space(theme::GAP);
+        ui.add_space(theme::CARD_SPACE);
         if gate.is_some() {
             widgets::card(ui, |ui| self.mic_eq(ui));
         } else {
@@ -63,20 +48,25 @@ impl App {
         }
     }
 
-    fn mic_tool_cards(&mut self, ui: &mut Ui, mic: &MicStatus) {
-        if ui.available_width() >= 620.0 {
-            ui.scope(|ui| {
-                let spacing = std::mem::replace(&mut ui.spacing_mut().item_spacing.x, theme::GAP);
-                ui.columns(2, |columns| {
-                    columns.iter_mut().for_each(|c| c.spacing_mut().item_spacing.x = spacing);
-                    widgets::card(&mut columns[0], |ui| self.mic_calibration(ui, mic));
-                    widgets::card(&mut columns[1], |ui| self.mic_test(ui, mic));
-                });
-            });
-        } else {
-            widgets::card(ui, |ui| self.mic_calibration(ui, mic));
-            ui.add_space(theme::GAP);
-            widgets::card(ui, |ui| self.mic_test(ui, mic));
+    /// Setting the level: volume with the meter, calibration, and a test.
+    fn mic_input_tools(&mut self, ui: &mut Ui, mic: &MicStatus) {
+        self.mic_input(ui, mic);
+        widgets::spaced_divider(ui, 8.0, 8.0);
+        self.mic_calibration(ui, mic);
+        widgets::spaced_divider(ui, 8.0, 8.0);
+        self.mic_test(ui, mic);
+    }
+
+    /// What the headset and the driver do with the voice.
+    fn mic_processing(&mut self, ui: &mut Ui, d: &DevState, gate: Option<f32>) {
+        self.sidetone(ui, d);
+        if let Some(level) = d.noise_reduction.filter(|_| d.linked == Some(true)) {
+            widgets::spaced_divider(ui, 8.0, 8.0);
+            self.noise_reduction(ui, level);
+        }
+        if let Some(gate) = gate {
+            widgets::spaced_divider(ui, 8.0, 8.0);
+            self.noise_gate(ui, gate);
         }
     }
 
@@ -215,18 +205,13 @@ impl App {
 
     fn noise_reduction(&mut self, ui: &mut Ui, level: u16) {
         let s = self.s();
-        let title = |ui: &mut Ui| {
-            ui.vertical(|ui| {
-                widgets::row_title(ui, s.noise_reduction, None, true);
-                widgets::desc(ui, s.noise_reduction_desc);
-            });
-        };
-        widgets::split_row(ui, title, |ui| {
-            let choices = [Segment::new(0, s.nr_off), Segment::new(1, s.nr_medium), Segment::new(2, s.nr_strong)];
-            if let Some(l) = widgets::segmented(ui, level, &choices) {
-                let _ = self.tx.send(Cmd::SetNoiseReduction(l));
-            }
-        });
+        widgets::row_title(ui, s.noise_reduction, None, true);
+        widgets::desc(ui, s.noise_reduction_desc);
+        ui.add_space(6.0);
+        let choices = [Segment::new(0, s.nr_off), Segment::new(1, s.nr_medium), Segment::new(2, s.nr_strong)];
+        if let Some(l) = widgets::segmented(ui, level, &choices) {
+            let _ = self.tx.send(Cmd::SetNoiseReduction(l));
+        }
     }
 
     fn mic_eq(&mut self, ui: &mut Ui) {

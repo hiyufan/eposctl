@@ -1,4 +1,4 @@
-//! Settings page: general options, then one panel per feature, then About.
+//! Settings page, in three tabs: general options and About, automation, data.
 
 use eframe::egui::{RichText, Ui};
 
@@ -9,26 +9,61 @@ use crate::strings::Lang;
 use crate::theme::{self, Appearance};
 use crate::widgets::{self, Segment};
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum SettingsTab {
+    #[default]
+    General,
+    Automation,
+    Data,
+}
+
+impl SettingsTab {
+    /// For `EPOSCTL_PAGE` in debug builds.
+    #[cfg(debug_assertions)]
+    pub fn from_name(name: &str) -> Self {
+        match name {
+            "automation" => Self::Automation,
+            "data" => Self::Data,
+            _ => Self::General,
+        }
+    }
+}
+
 impl App {
-    pub(super) fn page_settings(&mut self, ui: &mut Ui) {
+    pub(super) fn settings_tabs(&mut self, ui: &mut Ui) {
         let s = self.s();
-        widgets::section(ui, s.settings_general);
-        widgets::card(ui, |ui| self.general(ui));
-        ui.add_space(theme::SECTION_GAP);
-        widgets::section(ui, s.settings_automation);
-        self.per_app_panel(ui);
-        ui.add_space(theme::GAP);
-        self.shortcuts_panel(ui);
-        ui.add_space(theme::GAP);
-        widgets::card(ui, |ui| self.smart_button_panel(ui));
-        ui.add_space(theme::GAP);
-        self.device_switch_panel(ui);
-        ui.add_space(theme::SECTION_GAP);
-        widgets::section(ui, s.settings_management);
-        self.preset_files_panel(ui);
-        self.official_panel(ui);
-        ui.add_space(theme::GAP);
-        widgets::card(ui, |ui| self.about(ui));
+        let tabs = [
+            Segment::new(SettingsTab::General, s.settings_general),
+            Segment::new(SettingsTab::Automation, s.settings_automation),
+            Segment::new(SettingsTab::Data, s.settings_management),
+        ];
+        if let Some(tab) = widgets::segmented(ui, self.view.settings_tab, &tabs) {
+            self.view.settings_tab = tab;
+            self.view.recording = None;
+        }
+    }
+
+    pub(super) fn page_settings(&mut self, ui: &mut Ui) {
+        match self.view.settings_tab {
+            SettingsTab::General => {
+                widgets::card(ui, |ui| self.general(ui));
+                ui.add_space(theme::CARD_SPACE);
+                widgets::card(ui, |ui| self.about(ui));
+            }
+            SettingsTab::Automation => {
+                self.per_app_panel(ui);
+                ui.add_space(theme::CARD_SPACE);
+                self.shortcuts_panel(ui);
+                ui.add_space(theme::CARD_SPACE);
+                widgets::card(ui, |ui| self.smart_button_panel(ui));
+                ui.add_space(theme::CARD_SPACE);
+                self.device_switch_panel(ui);
+            }
+            SettingsTab::Data => {
+                self.preset_files_panel(ui);
+                self.official_panel(ui);
+            }
+        }
     }
 
     fn general(&mut self, ui: &mut Ui) {

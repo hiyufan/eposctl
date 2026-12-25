@@ -54,8 +54,8 @@ fn main() -> eframe::Result {
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title("eposctl")
-            .with_inner_size([1000.0, 780.0])
-            .with_min_inner_size([820.0, 600.0])
+            .with_inner_size([1080.0, 740.0])
+            .with_min_inner_size([920.0, 600.0])
             .with_icon(icons::brand().clone()),
         ..Default::default()
     };

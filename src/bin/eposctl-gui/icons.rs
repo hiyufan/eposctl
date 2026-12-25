@@ -21,8 +21,8 @@ pub enum Icon {
     Settings,
 }
 
-fn arc(p: &Painter, c: Pos2, r: f32, a0: f32, a1: f32, s: Stroke) {
-    let n = 24;
+pub fn arc(p: &Painter, c: Pos2, r: f32, a0: f32, a1: f32, s: Stroke) {
+    let n = 64;
     let pts: Vec<Pos2> = (0..=n)
         .map(|i| {
             let a = a0 + (a1 - a0) * i as f32 / n as f32;

@@ -7,13 +7,17 @@ use eframe::egui::{self, Color32, CornerRadius, FontData, FontDefinitions, FontF
 use serde::{Deserialize, Serialize};
 
 pub const GAP: f32 = 16.0;
+/// Added between cards, on top of the item spacing, to make `GAP`.
+pub const CARD_SPACE: f32 = 8.0;
 pub const SECTION_GAP: f32 = 24.0;
 /// Buttons, fields and sliders.
 pub const CONTROL_HEIGHT: f32 = 32.0;
 /// A settings line with a control on the right.
 pub const ROW_HEIGHT: f32 = 44.0;
 pub const SIDEBAR_WIDTH: f32 = 204.0;
-pub const CONTENT_WIDTH: f32 = 744.0;
+pub const CONTENT_WIDTH: f32 = 880.0;
+/// Below this, cards that sit side by side are stacked.
+pub const TWO_COLUMNS: f32 = 540.0;
 /// Buttons and fields.
 pub const R_SMALL: u8 = 8;
 pub const R_CARD: u8 = 14;
@@ -72,12 +76,6 @@ pub struct Palette {
     /// Battery and connection indicators (`success` is for text).
     pub good: Color32,
 }
-
-/// Icon tiles in the sidebar, the same in both appearances.
-pub const TILE_SOUND: Color32 = rgb(0xF0325B);
-pub const TILE_MIC: Color32 = rgb(0xE8710A);
-pub const TILE_DEVICE: Color32 = rgb(0x5E5CE6);
-pub const TILE_SETTINGS: Color32 = rgb(0x7C7C82);
 
 const fn rgb(hex: u32) -> Color32 {
     Color32::from_rgb((hex >> 16) as u8, (hex >> 8) as u8, hex as u8)
