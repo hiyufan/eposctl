@@ -60,7 +60,7 @@ impl Tracker {
             return None;
         };
         let (drop, time) = (start - p, self.on_time - at);
-        (drop >= MIN_DROP && time >= MIN_TIME).then(|| drop as f32 / time.as_secs_f32() * 3600.0)
+        (drop >= MIN_DROP && time >= MIN_TIME).then_some(drop as f32 / time.as_secs_f32() * 3600.0)
     }
 
     /// The level went up recently, so a runtime estimate would be wrong.
@@ -98,7 +98,7 @@ impl LowAlarm {
 
 /// Hours left at `rate` percent per hour.
 pub fn hours_left(percent: u8, rate: f32) -> Option<f32> {
-    (rate > 0.05 && rate.is_finite()).then(|| percent as f32 / rate)
+    (rate > 0.05 && rate.is_finite()).then_some(percent as f32 / rate)
 }
 
 #[cfg(test)]
