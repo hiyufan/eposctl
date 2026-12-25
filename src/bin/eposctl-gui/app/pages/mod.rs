@@ -14,6 +14,8 @@ mod sound;
 
 pub use settings::SettingsTab;
 
+pub use chat_mix::mix_text;
+
 use eframe::egui::{
     self, Align2, CornerRadius, Frame, Margin, Rect, RichText, Sense, Stroke, Ui, UiBuilder, pos2, vec2,
 };

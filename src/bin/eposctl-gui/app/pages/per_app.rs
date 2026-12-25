@@ -3,10 +3,12 @@
 use eframe::egui::Ui;
 
 use super::super::App;
+use super::chat_mix::mix_text;
 use super::exe_input;
 use crate::catalog;
-use crate::config::AppRule;
+use crate::config::{AppRule, VoiceSetup};
 use crate::motion;
+use crate::strings::Strings;
 use crate::widgets;
 
 /// What the rule list asked for this frame.
@@ -15,6 +17,52 @@ struct RuleEdits {
     set: Option<(usize, String)>,
     remove: Option<usize>,
     add: Option<String>,
+    /// Record (`true`) or forget (`false`) the voice setup of a rule.
+    voice: Option<(usize, bool)>,
+}
+
+/// The voice setup in words, e.g. "Noise gate 35% · Sidetone 20%".
+fn voice_summary(s: &Strings, v: &VoiceSetup) -> String {
+    let percent = |label: &str, share: f32| format!("{label} {:.0}%", share * 100.0);
+    let mut parts = Vec::new();
+    if let Some(gains) = &v.mic_eq {
+        let flat = gains.iter().all(|g| g.abs() < 0.05);
+        parts.push(format!("{} {}", s.mic_eq, if flat { s.preset_flat } else { s.preset_custom }));
+    }
+    parts.extend(v.noise_gate.map(|g| percent(s.noise_gate, g)));
+    parts.extend(v.sidetone.map(|l| percent(s.sidetone, f32::from(l) / 255.0)));
+    let level = |l: u16| [s.nr_off, s.nr_medium, s.nr_strong].get(usize::from(l)).copied().unwrap_or(s.unknown);
+    parts.extend(v.noise_reduction.map(|l| format!("{} {}", s.noise_reduction, level(l))));
+    parts.extend(v.balance.map(|b| format!("{} {}", s.mix_title, mix_text(s, b))));
+    parts.join(" · ")
+}
+
+/// The recorded voice setup under a rule, with buttons to record it again or
+/// forget it. Returns what was clicked.
+fn voice_line(ui: &mut Ui, s: &Strings, voice: &VoiceSetup) -> Option<bool> {
+    let mut edit = None;
+    let left = |ui: &mut Ui| {
+        ui.vertical(|ui| {
+            ui.set_max_width(ui.available_width() - 200.0);
+            widgets::desc(ui, &voice_summary(s, voice));
+        });
+    };
+    widgets::split_row(ui, left, |ui| {
+        if widgets::ghost(ui, s.voice_forget).clicked() {
+            edit = Some(false);
+        }
+        if widgets::ghost(ui, s.voice_update).on_hover_text(s.voice_tip).clicked() {
+            edit = Some(true);
+        }
+    });
+    ui.add_space(8.0);
+    edit
+}
+
+/// The button of a rule that has no voice setup yet.
+fn record_button(ui: &mut Ui, s: &Strings, voice: Option<&VoiceSetup>) -> Option<bool> {
+    let clicked = voice.is_none() && widgets::ghost(ui, s.voice_record).on_hover_text(s.voice_tip).clicked();
+    clicked.then_some(true)
 }
 
 /// A preset drop-down. `none` adds a first entry meaning "no preset". True when
@@ -84,9 +132,22 @@ impl App {
     fn default_rule(&mut self, ui: &mut Ui, choices: &[(String, String)]) {
         let s = self.s();
         let mut default = self.cfg.auto.default.clone();
-        let changed = widgets::labeled_row(ui, s.auto_other, |ui| {
-            preset_combo(ui, "auto-default", &mut default, choices, Some(s.auto_keep), s.missing_preset)
+        let voice = self.cfg.auto.default_voice.clone();
+        let (changed, mut edit) = widgets::labeled_row(ui, s.auto_other, |ui| {
+            let changed = preset_combo(ui, "auto-default", &mut default, choices, Some(s.auto_keep), s.missing_preset);
+            (changed, record_button(ui, s, voice.as_ref()))
         });
+        if let Some(v) = &voice {
+            edit = voice_line(ui, s, v);
+        } else if self.cfg.auto.rules.iter().any(|r| r.voice.is_some()) {
+            widgets::desc(ui, s.voice_no_default);
+            ui.add_space(8.0);
+        }
+        if let Some(record) = edit {
+            self.cfg.auto.default_voice = if record { self.current_voice() } else { None };
+            self.auto.rules_changed();
+            self.mark_dirty();
+        }
         if changed {
             self.cfg.auto.default = default;
             self.mark_dirty();
@@ -107,7 +168,15 @@ impl App {
                 {
                     edits.set = Some((i, v));
                 }
+                if let Some(record) = record_button(ui, s, rule.voice.as_ref()) {
+                    edits.voice = Some((i, record));
+                }
             });
+            if let Some(v) = &rule.voice
+                && let Some(record) = voice_line(ui, s, v)
+            {
+                edits.voice = Some((i, record));
+            }
         }
         if self.cfg.auto.rules.is_empty() {
             ui.add_space(4.0);
@@ -131,10 +200,15 @@ impl App {
     }
 
     fn apply_rule_edits(&mut self, edits: RuleEdits, choices: &[(String, String)]) {
+        let current = self.current_voice();
         let rules = &mut self.cfg.auto.rules;
         let mut dirty = false;
         if let Some((i, v)) = edits.set {
             rules[i].preset = v;
+            dirty = true;
+        }
+        if let Some((i, record)) = edits.voice {
+            rules[i].voice = current.filter(|_| record);
             dirty = true;
         }
         if let Some(i) = edits.remove {
@@ -145,7 +219,7 @@ impl App {
             && !rules.iter().any(|r| r.exe == exe)
         {
             let preset = choices.first().map(|c| c.0.clone()).unwrap_or_default();
-            rules.push(AppRule { exe, preset });
+            rules.push(AppRule { exe, preset, voice: None });
             dirty = true;
         }
         if dirty {
