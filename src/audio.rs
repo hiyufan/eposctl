@@ -8,6 +8,7 @@ use std::ffi::c_void;
 
 use windows::Win32::Devices::FunctionDiscovery::PKEY_Device_FriendlyName;
 use windows::Win32::Foundation::S_OK;
+use windows::Win32::Media::Audio::Endpoints::IAudioMeterInformation;
 use windows::Win32::Media::Audio::{
     AudioSessionStateExpired, DEVICE_STATE_ACTIVE, EDataFlow, ERole, IAudioSessionControl2, IAudioSessionManager2,
     IMMDevice, IMMDeviceEnumerator, ISimpleAudioVolume, MMDeviceEnumerator, eCapture, eCommunications, eConsole,
@@ -166,11 +167,17 @@ pub struct Session {
     /// Lower-case executable name, if the process could be queried.
     pub exe: Option<String>,
     volume: ISimpleAudioVolume,
+    meter: Option<IAudioMeterInformation>,
 }
 
 impl Session {
     pub fn volume(&self) -> windows::core::Result<f32> {
         unsafe { self.volume.GetMasterVolume() }
+    }
+
+    /// Loudest sample of the last few milliseconds, 0..=1; 0 if it cannot be read.
+    pub fn peak(&self) -> f32 {
+        self.meter.as_ref().and_then(|m| unsafe { m.GetPeakValue() }.ok()).unwrap_or(0.0)
     }
 
     pub fn set_volume(&self, v: f32) -> windows::core::Result<()> {
@@ -200,7 +207,8 @@ pub fn sessions(device: Option<&str>) -> windows::core::Result<Vec<Session>> {
                 continue;
             };
             let exe = ctl2.GetProcessId().ok().and_then(exe_of_pid);
-            out.push(Session { id: take(id), exe, volume });
+            let meter = ctl.cast::<IAudioMeterInformation>().ok();
+            out.push(Session { id: take(id), exe, volume, meter });
         }
         Ok(out)
     }

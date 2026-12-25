@@ -31,7 +31,29 @@ impl App {
         }
         ui.add_space(12.0);
         self.mix_balance(ui, on);
-        motion::reveal(ui, "voice row", on, |ui| widgets::disclosure(ui, s.mix_apps, &mut self.view.voice_open));
+        widgets::spaced_divider(ui, 8.0, 8.0);
+        self.ducking(ui);
+        let used = on || self.cfg.chat_mix.duck;
+        motion::reveal(ui, "voice row", used, |ui| widgets::disclosure(ui, s.mix_apps, &mut self.view.voice_open));
+    }
+
+    /// Lower the game while someone talks: the switch and by how much.
+    fn ducking(&mut self, ui: &mut Ui) {
+        let s = self.s();
+        let mut on = self.cfg.chat_mix.duck;
+        if widgets::setting_row(ui, s.duck_title, s.duck_brief, &mut on, true) {
+            self.cfg.chat_mix.duck = on;
+            self.mark_dirty();
+        }
+        motion::reveal(ui, "duck by", on, |ui| {
+            let mut by = self.cfg.chat_mix.duck_by;
+            ui.add_space(6.0);
+            widgets::row_title(ui, s.duck_by, Some(format!("{:.0}%", by * 100.0)), true);
+            if widgets::slider(ui, &mut by, true).changed() {
+                self.cfg.chat_mix.duck_by = by;
+                self.mark_dirty();
+            }
+        });
     }
 
     fn mix_balance(&mut self, ui: &mut Ui, enabled: bool) {

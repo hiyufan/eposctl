@@ -177,6 +177,10 @@ downloads or installs anything by itself. Turn it off in Settings → "Check for
 - **Game / voice balance**: left makes the game louder, right makes voice chat
   louder. Volumes you set by hand stay in proportion, and turning it off puts
   them back. Two hotkeys can nudge it.
+- **Lower the game when teammates talk**: while a voice chat program (same list as above)
+  makes sound, everything else is turned down, by 50 % unless you change it, and comes
+  back up afterwards. It only looks at how loud the program is and records nothing. A
+  game's built-in voice chat is mixed with the game, so it cannot trigger this.
 - **EQ files**: "Import" (in the **⋯** menu of the sound EQ, next to the mic EQ) loads `ParametricEQ.txt`,
   `GraphicEQ.txt` or an AutoEQ CSV. The curve is read at the nine band centres
   (62.5 Hz to 16 kHz, one octave apart) and shifted to fit ±6 dB; the preamp is

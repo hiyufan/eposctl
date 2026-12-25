@@ -228,6 +228,11 @@ pub struct ChatMix {
     pub balance: f32,
     /// Lower-case executable names of voice chat programs.
     pub voice_apps: Vec<String>,
+    /// Lower the game while a voice chat program is making sound. Works with
+    /// or without the balance.
+    pub duck: bool,
+    /// How much lower, 0..=1.
+    pub duck_by: f32,
 }
 
 impl Default for ChatMix {
@@ -246,7 +251,7 @@ impl Default for ChatMix {
             "zoom.exe",
             "ms-teams.exe",
         ];
-        Self { enabled: false, balance: 0.0, voice_apps: apps.map(String::from).to_vec() }
+        Self { enabled: false, balance: 0.0, voice_apps: apps.map(String::from).to_vec(), duck: false, duck_by: 0.5 }
     }
 }
 
