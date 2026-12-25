@@ -27,7 +27,7 @@ pub struct DevState {
     /// Microphone noise reduction in the headset, 0..=2; `None` if unsupported.
     pub noise_reduction: Option<u16>,
     pub anc: Option<bool>,
-    pub smart_button_presses: Vec<Instant>,
+    pub smart_button_presses: u8,
 }
 
 pub enum Cmd {
@@ -174,7 +174,7 @@ fn session(h: &Headset, ctx: &Ctx<impl Fn()>, rx: &Receiver<Cmd>) -> io::Result<
         let Some(frame) = h.poll_frame(150)? else { continue };
         let message = frame.decode();
         if message == Message::SmartButtonPressed && h.pid() == H3PRO_DONGLE_PID {
-            ctx.update(|s| s.smart_button_presses.push(Instant::now()));
+            ctx.update(|s| s.smart_button_presses = s.smart_button_presses.saturating_add(1));
         } else if on_message(ctx, message) {
             requery_at = Some(Instant::now() + Duration::from_millis(1500));
         }
