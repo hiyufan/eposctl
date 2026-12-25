@@ -69,8 +69,8 @@ Plans, not promises. Items that need reverse engineering are marked **RE**.
 
 - [x] Installer (Inno Setup, per user, no admin): Start menu, optional start with Windows,
       uninstaller; offers Equalizer APO (pinned version and SHA-256) when the EPOS driver is missing
-- [x] Continuous delivery: bumping the version in Cargo.toml on main releases it (installer,
-      exes, zip, checksums); also a manual "Run workflow" button and v* tags
+- [x] Continuous delivery: bumping the version in Cargo.toml on main releases the installer; also a manual "Run workflow" button and v* tags
+- [x] Update notice in the app (once a day, can be turned off); it never installs by itself
 - [ ] Code signing (removes the SmartScreen warning; needs a certificate)
 
 ## Later

@@ -6,6 +6,7 @@ use super::super::App;
 use super::exe_input;
 use crate::catalog;
 use crate::config::AppRule;
+use crate::motion;
 use crate::widgets;
 
 /// What the rule list asked for this frame.
@@ -31,14 +32,17 @@ pub(super) fn preset_combo(
         None => none.unwrap_or_default().to_owned(),
         Some(v) => choices.iter().find(|(k, _)| k == v).map_or_else(|| missing.to_owned(), |(_, l)| l.clone()),
     };
-    eframe::egui::ComboBox::from_id_salt(id).selected_text(text).width(150.0).show_ui(ui, |ui| {
-        if let Some(n) = none {
-            ui.selectable_value(value, None, n);
-        }
-        for (k, l) in choices {
-            ui.selectable_value(value, Some(k.clone()), l);
-        }
-    });
+    eframe::egui::ComboBox::from_id_salt(id).selected_text(text).width(150.0).icon(widgets::chevrons).show_ui(
+        ui,
+        |ui| {
+            if let Some(n) = none {
+                ui.selectable_value(value, None, n);
+            }
+            for (k, l) in choices {
+                ui.selectable_value(value, Some(k.clone()), l);
+            }
+        },
+    );
     *value != before
 }
 
@@ -63,16 +67,16 @@ impl App {
                 self.auto.restart();
                 self.mark_dirty();
             }
-            if !self.cfg.auto.enabled {
-                return;
-            }
-            widgets::spaced_divider(ui, 8.0, 4.0);
-            let choices = catalog::rule_choices(s, &self.cfg.custom_presets);
-            self.default_rule(ui, &choices);
-            let mut edits = self.rule_list(ui, &choices);
-            widgets::spaced_divider(ui, 8.0, 10.0);
-            edits.add = self.add_rule(ui);
-            self.apply_rule_edits(edits, &choices);
+            let open = self.cfg.auto.enabled;
+            motion::reveal(ui, "rules", open, |ui| {
+                widgets::spaced_divider(ui, 8.0, 4.0);
+                let choices = catalog::rule_choices(s, &self.cfg.custom_presets);
+                self.default_rule(ui, &choices);
+                let mut edits = self.rule_list(ui, &choices);
+                widgets::spaced_divider(ui, 8.0, 10.0);
+                edits.add = self.add_rule(ui);
+                self.apply_rule_edits(edits, &choices);
+            });
         });
     }
 

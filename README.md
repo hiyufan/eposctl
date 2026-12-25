@@ -7,7 +7,7 @@
 **The EPOS Gaming Suite is gone. Your headset still works.**
 
 A small, open-source replacement for the discontinued EPOS Gaming Suite on Windows:
-EQ, presets, surround, mic, battery and more, in one portable exe.
+EQ, presets, surround, mic, battery and more, in one small app.
 
 [![Release](https://img.shields.io/github/v/release/hiyufan/eposctl?color=2bd4bd)](https://github.com/hiyufan/eposctl/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/hiyufan/eposctl/total?color=2bd4bd)](https://github.com/hiyufan/eposctl/releases)
@@ -19,7 +19,7 @@ EQ, presets, surround, mic, battery and more, in one portable exe.
 
 <a href="https://github.com/hiyufan/eposctl/releases/latest/download/eposctl-setup.exe"><img src="https://img.shields.io/badge/Download-installer-2bd4bd?style=for-the-badge&logo=windows&logoColor=white" height="44" alt="Download the installer"></a>
 
-<sub>Windows 10/11 x64, no admin rights. Prefer no installer? Get the <a href="https://github.com/hiyufan/eposctl/releases/latest/download/eposctl-gui.exe">portable eposctl-gui.exe</a>. Tested with the EPOS H3PRO Hybrid.</sub>
+<sub>Windows 10/11 x64, no admin rights. Tested with the EPOS H3PRO Hybrid.</sub>
 
 <br>
 
@@ -38,7 +38,7 @@ servers are offline. Your headset's EQ, surround and mic processing run in the
 EPOS audio driver on your PC, and that driver still works. eposctl talks to it
 directly, so you keep every setting without the old app or its background service.
 
-- **One exe.** Nothing to install; delete it and it's gone.
+- **Small and tidy.** A 5 MB installer, no admin rights, and a clean uninstall.
 - **The same sound.** The factory presets match the official curves exactly.
 - **More than the original**: game presets, presets per program, global hotkeys,
   a software ChatMix, AutoEQ import.
@@ -60,19 +60,18 @@ directly, so you keep every setting without the old app or its background servic
 
 <table>
   <tr>
-    <td><img src="docs/images/en-mic.png" alt="Mic page: noise gate, sidetone, microphone EQ"></td>
+    <td><img src="docs/images/en-dark.png" alt="Sound page in dark mode"></td>
     <td><img src="docs/images/en-settings.png" alt="Settings page"></td>
   </tr>
 </table>
 
 ## Get started
 
-1. **Download and run** [`eposctl-setup.exe`](https://github.com/hiyufan/eposctl/releases/latest/download/eposctl-setup.exe)
-   (or the portable [`eposctl-gui.exe`](https://github.com/hiyufan/eposctl/releases/latest/download/eposctl-gui.exe)).
+1. **Download and run** [`eposctl-setup.exe`](https://github.com/hiyufan/eposctl/releases/latest/download/eposctl-setup.exe).
 2. **The EPOS audio driver** (`EPOS APO`) does the EQ, surround, reverb and noise
    gate. The Gaming Suite installer put it on your system, so if you ever installed
-   the Gaming Suite you have it; the Gaming Suite app itself can stay closed or be
-   uninstalled (uninstalling it also removes the driver). EPOS no longer offers
+   the Gaming Suite you have it. The Gaming Suite app can stay closed, but keep it
+   installed: uninstalling it also removes the driver. EPOS no longer offers
    it for download, so when the driver is missing the eposctl installer offers to
    download the [official Gaming Suite installer](https://github.com/hiyufan/eposctl/releases/tag/epos-gaming-suite-1.12.2) (signed by EPOS,
    unmodified, mirrored here as its licence allows) and run it. Or it can set up
@@ -81,10 +80,10 @@ directly, so you keep every setting without the old app or its background servic
 3. **Start eposctl**, with the dongle plugged in and the headset on.
 
 > [!TIP]
-> Windows may say "Windows protected your PC" because the exe is not code-signed.
+> Windows may say "Windows protected your PC" because the installer is not code-signed.
 > Click **More info**, then **Run anyway**. Every release is built from this
 > source by [GitHub Actions](https://github.com/hiyufan/eposctl/actions/workflows/release.yml)
-> and lists the SHA-256 of each file.
+> and lists the SHA-256 of the installer.
 
 ## Supported headsets
 
@@ -132,6 +131,15 @@ start" on and let eposctl start with Windows; it puts your settings back.
 
 In `%APPDATA%\eposctl\config.json`. "Start with Windows" adds
 `eposctl-gui.exe --minimized` to `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`.
+The uninstaller asks whether to delete the settings and presets too, and keeps them by default.
+</details>
+
+<details>
+<summary><b>Does eposctl go online?</b></summary>
+
+Only to check for updates: once a day it asks GitHub's releases page, sending nothing
+but the program's name and version. It tells you about a new version and never
+downloads or installs anything by itself. Turn it off in Settings → "Check for updates".
 </details>
 
 ## Using it
@@ -144,7 +152,8 @@ In `%APPDATA%\eposctl\config.json`. "Start with Windows" adds
   by 0.5 dB (Shift: 1 dB). Ctrl+Z / Ctrl+Y undo and redo.
 - **Compare to before** switches between the current sound and the sound when
   you last picked a preset.
-- **Your presets**: right-click one to overwrite or delete it.
+- **Your presets**: point at one and click **⋯** (or right-click it) to overwrite
+  or delete it.
 - **Presets per program**: add a rule for a program (pick it from the recently
   used list or type `game.exe`) and the preset changes when it comes to the front.
   Other programs get the "other programs" preset, or nothing changes. Changes
@@ -159,7 +168,7 @@ In `%APPDATA%\eposctl\config.json`. "Start with Windows" adds
 - **Game / voice balance**: left makes the game louder, right makes voice chat
   louder. Volumes you set by hand stay in proportion, and turning it off puts
   them back. Two hotkeys can nudge it.
-- **EQ files**: "Import" next to either EQ loads `ParametricEQ.txt`,
+- **EQ files**: "Import" (in the **⋯** menu of the sound EQ, next to the mic EQ) loads `ParametricEQ.txt`,
   `GraphicEQ.txt` or an AutoEQ CSV. The curve is read at the nine band centres
   (62.5 Hz to 16 kHz, one octave apart) and shifted to fit ±6 dB; the preamp is
   ignored.
@@ -198,8 +207,8 @@ eposctl audio default mic --input
 eposctl audio sessions           # programs playing on the default device, with volume
 ```
 
-`eposctl.exe` is attached to every release. From Git Bash, write paths with
-forward slashes (`D:/tools/eposctl.exe`).
+The installer puts `eposctl.exe` in `%LOCALAPPDATA%\Programs\eposctl` (the default folder).
+From Git Bash, write paths with forward slashes (`D:/tools/eposctl.exe`).
 
 Sidetone: on the H3PRO used for testing, sidetone was inaudible at every level,
 from both the official app and eposctl, although the headset accepts and reports

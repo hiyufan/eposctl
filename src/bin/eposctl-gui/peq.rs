@@ -156,10 +156,10 @@ fn draw_curves(
     if let Some((g, shift)) = fitted {
         // Undo the shift so the fit lines up with the target it was made from.
         let heard = axes.trace(&|f| epos_db(g, f) - shift as f64);
-        painter.line(heard, Stroke::new(2.5, colors.accent));
+        painter.line(heard, Stroke::new(2.5, colors.tint));
     }
     let target = axes.trace(&|f| peq.db_at(f));
-    let target_color = if fitted.is_some() { colors.secondary } else { colors.accent };
+    let target_color = if fitted.is_some() { colors.secondary } else { colors.tint };
     painter.add(egui::Shape::dashed_line(&target, Stroke::new(1.5, target_color), 5.0, 4.0));
 }
 
@@ -206,7 +206,7 @@ fn draw_points(painter: &egui::Painter, colors: &Palette, axes: &Axes, peq: &Peq
     let font = theme::font(11.0);
     for (i, b) in peq.bands.iter().enumerate() {
         let p = axes.pos_of(b);
-        let fill = if b.on { colors.accent } else { colors.subdued };
+        let fill = if b.on { colors.tint } else { colors.subdued };
         painter.circle_filled(p, if active(i) { 7.0 } else { 5.5 }, fill);
         painter.text(p + vec2(0.0, -12.0), Align2::CENTER_BOTTOM, format!("{}", i + 1), font.clone(), colors.secondary);
     }
@@ -226,21 +226,23 @@ pub fn table(ui: &mut Ui, s: &Strings, peq: &mut Peq) -> Changed {
     let mut out = Changed::default();
     let mut remove = None;
     egui::Grid::new("peq_bands").num_columns(7).spacing(vec2(10.0, 6.0)).show(ui, |ui| {
-        for h in ["", s.peq_type, s.peq_freq, s.peq_gain, "Q", "", ""] {
+        let titles = ["", s.peq_type, s.peq_freq, s.peq_gain, "Q", "", ""];
+        for h in titles.into_iter().filter(|_| !peq.bands.is_empty()) {
             ui.label(egui::RichText::new(h).font(theme::font(12.0)).color(colors.subdued));
         }
         ui.end_row();
         for (i, b) in peq.bands.iter_mut().enumerate() {
             ui.label(egui::RichText::new(format!("{}", i + 1)).color(colors.secondary));
             let before = *b;
-            egui::ComboBox::from_id_salt(("peq_kind", i)).selected_text(kind_label(s, b.kind)).width(70.0).show_ui(
-                ui,
-                |ui| {
+            egui::ComboBox::from_id_salt(("peq_kind", i))
+                .selected_text(kind_label(s, b.kind))
+                .width(70.0)
+                .icon(widgets::chevrons)
+                .show_ui(ui, |ui| {
                     for k in [Kind::Peak, Kind::LowShelf, Kind::HighShelf] {
                         ui.selectable_value(&mut b.kind, k, kind_label(s, k));
                     }
-                },
-            );
+                });
             let speed = b.freq * 0.01;
             let f = ui.add(DragValue::new(&mut b.freq).range(F_MIN..=F_MAX).speed(speed).suffix(" Hz").max_decimals(1));
             let g = ui.add_enabled(

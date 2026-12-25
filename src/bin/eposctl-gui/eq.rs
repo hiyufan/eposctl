@@ -7,6 +7,7 @@ use eframe::egui::{
 
 use eposctl::eqfile::{CENTRES_HZ, band_freq, band_label};
 
+use crate::motion;
 use crate::theme::{self, Palette};
 
 pub const MIN_DB: f32 = -6.0;
@@ -29,14 +30,15 @@ type Gains = [f32; CENTRES_HZ.len()];
 /// Where things go: the plot area inside the widget, with room for dB labels on
 /// the left and band labels below.
 struct Geometry {
+    id: egui::Id,
     rect: Rect,
     plot: Rect,
     n: usize,
 }
 
 impl Geometry {
-    fn new(rect: Rect, n: usize) -> Self {
-        Self { rect, plot: Rect::from_min_max(rect.min + vec2(40.0, 14.0), rect.max - vec2(14.0, 34.0)), n }
+    fn new(id: egui::Id, rect: Rect, n: usize) -> Self {
+        Self { id, rect, plot: Rect::from_min_max(rect.min + vec2(40.0, 14.0), rect.max - vec2(14.0, 34.0)), n }
     }
 
     fn x_of(&self, i: usize) -> f32 {
@@ -94,7 +96,7 @@ fn set(gains: &mut Gains, i: usize, v: f32) -> bool {
 pub fn editor(ui: &mut Ui, id_salt: &str, gains: &mut Gains, height: f32, levels: Option<&[f32]>) -> bool {
     let id = ui.scope_id().with(id_salt).with("state");
     let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::click_and_drag());
-    let g = Geometry::new(rect, gains.len());
+    let g = Geometry::new(id, rect, gains.len());
     let colors = theme::colors(ui);
     let painter = ui.painter_at(rect.expand(2.0));
 
@@ -105,17 +107,21 @@ pub fn editor(ui: &mut Ui, id_salt: &str, gains: &mut Gains, height: f32, levels
     }
     state.store(ui, id);
 
+    // A new preset moves the curve to its place; a drag is followed directly.
+    let held = state.dragging.is_some();
+    let shown: Gains = std::array::from_fn(|i| motion::follow(ui, id.with(i), gains[i], MAX_DB, held));
+
     let hovered = resp.hover_pos().filter(|p| g.plot.expand2(vec2(12.0, 12.0)).contains(*p)).map(|p| g.nearest(p.x));
     let focused = resp.has_focus();
     draw_grid(&painter, colors, &g);
     if let Some(levels) = levels {
         draw_levels(&painter, colors, &g, levels);
     }
-    draw_curve(&painter, colors, &g, gains);
-    draw_nodes(&painter, colors, &g, gains, state, hovered, focused);
+    draw_curve(&painter, colors, &g, &shown);
+    draw_nodes(&painter, colors, &g, &shown, state, hovered, focused);
     let show = state.dragging.or(hovered).or(state.selected.filter(|_| focused));
     if let Some(i) = show {
-        draw_readout(&painter, colors, &g, gains, i);
+        draw_readout(&painter, colors, &g, (&shown, gains), i);
     }
 
     if resp.hovered() {
@@ -211,22 +217,17 @@ fn draw_grid(painter: &Painter, colors: &Palette, g: &Geometry) {
         let txt = if db > 0.0 { format!("+{db:.0}") } else { format!("{db:.0}") };
         painter.text(pos2(plot.left() - 10.0, y), Align2::RIGHT_CENTER, txt, font.clone(), colors.subdued);
     }
-    let column = Stroke::new(1.0, colors.grid);
-    for i in 0..g.n {
-        let x = g.x_of(i);
-        painter.line_segment([pos2(x, plot.top()), pos2(x, plot.bottom())], column);
-    }
     let bottom = g.rect.bottom() - 4.0;
     for i in 0..g.n {
         painter.text(pos2(g.x_of(i), bottom), Align2::CENTER_BOTTOM, band_label(i), font.clone(), colors.secondary);
     }
-    painter.text(pos2(plot.left() - 10.0, bottom), Align2::RIGHT_BOTTOM, "Hz", font, colors.subdued);
+    painter.text(pos2(g.rect.left(), bottom), Align2::LEFT_BOTTOM, "Hz", font, colors.subdued);
 }
 
 /// Live level bars, under everything else that moves.
 fn draw_levels(painter: &Painter, colors: &Palette, g: &Geometry, levels: &[f32]) {
     let plot = g.plot;
-    let w = (plot.width() / (g.n - 1) as f32 * 0.42).min(30.0);
+    let w = (plot.width() / (g.n - 1) as f32 * 0.42).min(20.0);
     for (i, &db) in levels.iter().enumerate().take(g.n) {
         let t = ((db - METER_FLOOR_DB) / -METER_FLOOR_DB).clamp(0.0, 1.0);
         if t <= 0.0 {
@@ -260,7 +261,7 @@ fn curve_points(g: &Geometry, gains: &Gains) -> Vec<Pos2> {
 fn draw_curve(painter: &Painter, colors: &Palette, g: &Geometry, gains: &Gains) {
     let curve = curve_points(g, gains);
     let zero = g.y_of(0.0);
-    let fill = colors.accent.gamma_multiply(0.30);
+    let fill = colors.tint.gamma_multiply(0.22);
     let mut mesh = Mesh::default();
     for w in curve.windows(2) {
         let base = mesh.vertices.len() as u32;
@@ -272,7 +273,7 @@ fn draw_curve(painter: &Painter, colors: &Palette, g: &Geometry, gains: &Gains) 
         mesh.add_triangle(base, base + 2, base + 3);
     }
     painter.add(mesh);
-    painter.line(curve, Stroke::new(2.5, colors.accent));
+    painter.line(curve, Stroke::new(2.5, colors.tint));
 }
 
 fn draw_nodes(
@@ -289,25 +290,26 @@ fn draw_nodes(
         let active = state.dragging == Some(i) || (state.dragging.is_none() && hovered == Some(i));
         let is_sel = focused && state.selected == Some(i);
         if active || is_sel {
-            let guide = Stroke::new(1.0, colors.accent.gamma_multiply(0.25));
+            let guide = Stroke::new(1.0, colors.tint.gamma_multiply(0.25));
             painter.line_segment([pos2(p.x, g.plot.top()), pos2(p.x, g.plot.bottom())], guide);
         }
-        let r = if active { 7.5 } else { 6.0 };
+        let grow = painter.ctx().animate_bool_responsive(g.id.with(("node", i)), active);
+        let r = 6.0 + 2.0 * grow;
         if active {
-            painter.circle_filled(p, r, colors.accent);
+            painter.circle_filled(p, r, colors.tint);
         } else {
             painter.circle_filled(p, r, colors.panel);
-            painter.circle_stroke(p, r, Stroke::new(2.0, colors.accent));
+            painter.circle_stroke(p, r, Stroke::new(2.0, colors.tint));
         }
         if is_sel {
-            painter.circle_stroke(p, r + 4.0, Stroke::new(1.5, colors.accent.gamma_multiply(0.6)));
+            painter.circle_stroke(p, r + 4.0, Stroke::new(1.5, colors.tint.gamma_multiply(0.6)));
         }
     }
 }
 
-/// Frequency and gain over node `i`, kept inside the widget.
-fn draw_readout(painter: &Painter, colors: &Palette, g: &Geometry, gains: &Gains, i: usize) {
-    let p = g.node(i, gains);
+/// Frequency and gain over node `i` (drawn at `shown`), kept inside the widget.
+fn draw_readout(painter: &Painter, colors: &Palette, g: &Geometry, (shown, gains): (&Gains, &Gains), i: usize) {
+    let p = g.node(i, shown);
     let txt = format!("{}  {:+.1} dB", band_freq(i), gains[i]);
     let galley = painter.layout_no_wrap(txt, theme::font_strong(12.0), colors.text);
     let size = galley.size() + vec2(14.0, 6.0);
@@ -315,6 +317,6 @@ fn draw_readout(painter: &Painter, colors: &Palette, g: &Geometry, gains: &Gains
     let above = p.y - 14.0 - size.y > g.plot.top() - 10.0;
     let r = Rect::from_center_size(if above { p - offset } else { p + offset }, size);
     let r = r.translate(vec2((g.rect.left() - r.left()).max(0.0) + (g.rect.right() - r.right()).min(0.0), 0.0));
-    painter.rect(r, CornerRadius::same(5), colors.raised, Stroke::new(1.0, colors.line), StrokeKind::Inside);
+    painter.rect(r, CornerRadius::same(6), colors.panel, Stroke::new(1.0, colors.line), StrokeKind::Inside);
     painter.galley(r.center() - galley.size() / 2.0, galley, colors.text);
 }

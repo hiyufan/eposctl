@@ -24,6 +24,7 @@ impl App {
             return;
         }
         let busy = self.official.busy();
+        ui.add_space(theme::CARD_SPACE);
         widgets::card(ui, |ui| {
             let title = |ui: &mut Ui| {
                 ui.vertical(|ui| {
@@ -63,6 +64,5 @@ impl App {
                 n.show(ui);
             }
         });
-        ui.add_space(12.0);
     }
 }

@@ -1,59 +1,63 @@
 //! Device page: what the headset and the driver report.
 
-use eframe::egui::{Color32, CornerRadius, Rect, RichText, Sense, Ui, pos2, vec2};
+use std::f32::consts::{FRAC_PI_2, TAU};
+
+use eframe::egui::{Align2, Color32, Rect, Sense, Stroke, Ui, vec2};
 
 use super::super::App;
+use crate::icons::{self, Icon};
 use crate::theme::{self, Palette};
-use crate::widgets;
+use crate::widgets::{self, Side};
 use crate::worker::{Cmd, DevState};
 
 impl App {
-    pub(super) fn page_device(&mut self, ui: &mut Ui, d: &DevState) {
-        widgets::card(ui, |ui| self.device_battery(ui, d.battery));
-        ui.add_space(theme::GAP);
+    pub(super) fn page_device(&mut self, ui: &mut Ui, d: &DevState, entered: f32) {
         let rows = self.device_rows(d, theme::colors(ui));
-        widgets::card(ui, |ui| {
-            widgets::heading(ui, self.s().device_details);
-            ui.add_space(8.0);
-            for (i, (label, value, color)) in rows.iter().enumerate() {
-                if i > 0 {
-                    widgets::divider(ui);
+        let details = ui.available_width() * 0.6;
+        widgets::card_pair(ui, details, |side, ui| match side {
+            Side::Left => self.device_battery(ui, d, entered),
+            Side::Right => {
+                for (i, (label, value, color)) in rows.iter().enumerate() {
+                    if i > 0 {
+                        widgets::divider(ui);
+                    }
+                    widgets::info_row(ui, label, value, *color);
                 }
-                widgets::info_row(ui, label, value, *color);
             }
         });
     }
 
-    fn device_battery(&self, ui: &mut Ui, battery: Option<u8>) {
+    /// The headset inside a ring that shows its battery, filling as the page enters.
+    fn device_battery(&self, ui: &mut Ui, d: &DevState, entered: f32) {
+        const RING: f32 = 148.0;
         let s = self.s();
         let colors = theme::colors(ui);
-        widgets::heading_row(ui, s.battery, |ui| {
+        ui.vertical_centered(|ui| {
+            ui.add_space(12.0);
+            let (rect, _) = ui.allocate_exact_size(vec2(RING, RING), Sense::hover());
+            let (p, c, r) = (ui.painter(), rect.center(), RING / 2.0 - 5.0);
+            icons::arc(p, c, r, 0.0, TAU, Stroke::new(9.0, colors.track));
+            if let Some(level) = d.battery.filter(|&l| l > 0) {
+                let color = match level {
+                    0..=10 => colors.danger,
+                    11..=20 => colors.warn,
+                    _ => colors.good,
+                };
+                let sweep = TAU * f32::from(level.min(100)) / 100.0 * entered;
+                icons::arc(p, c, r, -FRAC_PI_2, sweep - FRAC_PI_2, Stroke::new(9.0, color));
+            }
+            let icon = Rect::from_center_size(c - vec2(0.0, 18.0), vec2(34.0, 34.0));
+            icons::paint(p, icon, Icon::Device, colors.secondary);
+            let text = d.battery.map_or_else(|| s.unknown.to_owned(), |b| format!("{b}%"));
+            p.text(c + vec2(0.0, 24.0), Align2::CENTER_CENTER, text, theme::font_strong(28.0), colors.text);
+            ui.add_space(8.0);
+            let left = d.battery.and_then(|b| self.battery_left(b));
+            widgets::desc(ui, left.as_deref().unwrap_or(s.battery));
+            ui.add_space(8.0);
             if widgets::ghost(ui, s.refresh).clicked() {
                 let _ = self.tx.send(Cmd::Refresh);
             }
         });
-        let Some(level) = battery else {
-            widgets::desc(ui, s.unknown);
-            return;
-        };
-        let color = match level {
-            0..=10 => colors.danger,
-            11..=20 => colors.warn,
-            _ => colors.success,
-        };
-        ui.horizontal(|ui| {
-            ui.label(RichText::new(format!("{level}%")).font(theme::font_strong(36.0)).color(colors.text));
-            if let Some(left) = self.battery_left(level) {
-                widgets::desc(ui, &left);
-            }
-        });
-        let (track, _) = ui.allocate_exact_size(vec2(ui.available_width(), 8.0), Sense::hover());
-        ui.painter().rect_filled(track, CornerRadius::same(4), colors.raised);
-        if level > 0 {
-            let x = track.left() + track.width() * f32::from(level.min(100)) / 100.0;
-            let fill = Rect::from_min_max(track.min, pos2(x, track.bottom()));
-            ui.painter().rect_filled(fill, CornerRadius::same(4), color);
-        }
     }
 
     /// (label, value, value colour) for each line.

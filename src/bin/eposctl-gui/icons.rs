@@ -21,8 +21,8 @@ pub enum Icon {
     Settings,
 }
 
-fn arc(p: &Painter, c: Pos2, r: f32, a0: f32, a1: f32, s: Stroke) {
-    let n = 24;
+pub fn arc(p: &Painter, c: Pos2, r: f32, a0: f32, a1: f32, s: Stroke) {
+    let n = 64;
     let pts: Vec<Pos2> = (0..=n)
         .map(|i| {
             let a = a0 + (a1 - a0) * i as f32 / n as f32;
@@ -70,14 +70,13 @@ pub fn paint(p: &Painter, rect: Rect, icon: Icon, color: Color32) {
             }
         }
         Icon::Settings => {
-            // Gear: ring with eight teeth.
+            // Gear: a heavy ring with eight teeth, still legible at 15 px.
             let c = at(10.0, 10.0);
-            p.circle_stroke(c, 5.0 * k, s);
-            p.circle_stroke(c, 2.0 * k, s);
+            p.circle_stroke(c, 5.0 * k, Stroke::new(2.8 * k, color));
             for i in 0..8 {
                 let a = i as f32 * TAU / 8.0;
                 let d = vec2(a.cos(), a.sin());
-                p.line_segment([c + d * 5.0 * k, c + d * 8.0 * k], Stroke::new(2.4 * k.max(1.0), color));
+                p.line_segment([c + d * 6.0 * k, c + d * 8.8 * k], Stroke::new(2.6 * k, color));
             }
         }
     }

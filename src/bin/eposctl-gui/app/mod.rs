@@ -20,12 +20,13 @@ use crate::config::{Autosave, Config, Last};
 use crate::devswitch;
 use crate::editor::Editor;
 use crate::hotkeys::{self, Action};
-use crate::instance::ShowEvent;
+use crate::instance;
 use crate::meters::Meters;
 use crate::mic_tools::MicTools;
 use crate::strings::{Strings, t};
 use crate::theme;
 use crate::tray::{self, Tray};
+use crate::updates::Updates;
 use crate::widgets::Notice;
 use crate::window::Window;
 use crate::worker::{self, Cmd};
@@ -63,6 +64,7 @@ pub struct App {
     mic_tools: MicTools,
     /// The official EPOS Gaming Suite next to eposctl.
     official: crate::official::Official,
+    updates: Updates,
     autostart: bool,
     quitting: bool,
 }
@@ -87,6 +89,9 @@ struct View {
     peq_open: bool,
     /// Equalizer APO is installed (checked when the panel opens).
     eqapo_installed: bool,
+    /// The list of voice chat programs is open.
+    voice_open: bool,
+    settings_tab: pages::SettingsTab,
     preset_files_notice: Option<Notice>,
     eq_notice: Option<(EqTarget, Notice)>,
     peq_notice: Option<Notice>,
@@ -99,7 +104,7 @@ fn read_with<T>(path: &std::path::Path, parse: impl FnOnce(&str) -> Result<T, St
 }
 
 impl App {
-    pub fn new(cc: &eframe::CreationContext<'_>, show_event: ShowEvent) -> Self {
+    pub fn new(cc: &eframe::CreationContext<'_>, events: instance::Events) -> Self {
         let ctx = &cc.egui_ctx;
         theme::install_fonts(ctx);
         theme::install_style(ctx);
@@ -108,7 +113,7 @@ impl App {
         let wake = ctx.clone();
         let (dev, tx) = worker::spawn(move || wake.request_repaint());
         let flags = Arc::new(tray::Flags::default());
-        show_event.watch(flags.clone(), ctx.clone());
+        events.watch(flags.clone(), ctx.clone());
         let mark = crate::icons::brand();
         let image = egui::ColorImage::from_rgba_unmultiplied([mark.width as usize, mark.height as usize], &mark.rgba);
         let mut app = Self {
@@ -132,6 +137,7 @@ impl App {
             meters: Meters::default(),
             mic_tools: MicTools::default(),
             official: crate::official::Official::default(),
+            updates: Updates::default(),
             autostart: autostart::is_enabled(),
             quitting: false,
         };
@@ -146,6 +152,7 @@ impl App {
         if let Some(p) = crate::debug::start_page() {
             self.view.page = Page::from_name(&p);
             self.view.peq_open = p == "peq";
+            self.view.settings_tab = pages::SettingsTab::from_name(&p);
         }
         crate::debug::sample_toast(self.s());
     }
@@ -213,11 +220,11 @@ impl eframe::App for App {
 
         let colors = theme::colors(ui);
         egui::Panel::left("nav")
-            .exact_size(172.0)
+            .exact_size(theme::SIDEBAR_WIDTH)
             .resizable(false)
             .show_separator_line(false)
-            .frame(Frame::new().fill(colors.sidebar).inner_margin(Margin::symmetric(12, 20)))
-            .show(ui, |ui| self.nav(ui));
+            .frame(Frame::new().fill(colors.sidebar).inner_margin(Margin::symmetric(12, 18)))
+            .show(ui, |ui| self.nav(ui, &d));
 
         let margin = Margin { left: 24, right: 24, top: 24, bottom: 0 };
         egui::CentralPanel::no_frame().frame(Frame::new().fill(colors.bg).inner_margin(margin)).show(ui, |ui| {
@@ -226,8 +233,8 @@ impl eframe::App for App {
             let content = area.shrink2(vec2(pad, 0.0));
             ui.scope_builder(UiBuilder::new().max_rect(content), |ui| {
                 ui.set_width(content.width());
-                self.header(ui, &d);
-                ui.add_space(theme::SECTION_GAP);
+                self.header(ui);
+                ui.add_space(theme::GAP);
                 self.page(ui, &d);
             });
         });

@@ -1,6 +1,8 @@
-//! Showing and hiding the main window (it lives on in the tray).
+//! Showing and hiding the main window (it lives on in the tray), and small
+//! questions and requests to the Windows shell.
 
 use eframe::egui::{self, ViewportCommand};
+use eposctl::win::wide;
 
 pub struct Window {
     /// We hid the window. Tracked here because the viewport's own visibility
@@ -45,4 +47,23 @@ impl Window {
     pub fn is_shown(&self, ctx: &egui::Context) -> bool {
         !self.hidden && !ctx.input(|i| i.viewport().minimized.unwrap_or(false))
     }
+}
+
+/// The "Animation effects" switch in the Windows accessibility settings.
+pub fn animations_enabled() -> bool {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{SPI_GETCLIENTAREAANIMATION, SystemParametersInfoW};
+    let mut on = 1i32;
+    // SAFETY: this query writes one BOOL to the pointer, which is a valid i32.
+    let ok = unsafe { SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, (&raw mut on).cast(), 0) };
+    ok == 0 || on != 0
+}
+
+/// Open a web page in the user's browser.
+pub fn open_url(url: &str) {
+    use windows_sys::Win32::UI::Shell::ShellExecuteW;
+    use windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+    let (verb, url) = (wide("open"), wide(url));
+    let null = std::ptr::null();
+    // SAFETY: the strings are NUL-terminated and outlive the call.
+    unsafe { ShellExecuteW(std::ptr::null_mut(), verb.as_ptr(), url.as_ptr(), null, null, SW_SHOWNORMAL) };
 }

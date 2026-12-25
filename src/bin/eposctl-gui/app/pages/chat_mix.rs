@@ -1,9 +1,10 @@
 //! Game/voice balance panel (software ChatMix over the Windows mixer).
 
-use eframe::egui::{RichText, Ui, vec2};
+use eframe::egui::{RichText, Ui};
 
 use super::super::App;
 use super::exe_input;
+use crate::motion;
 use crate::theme;
 use crate::widgets;
 
@@ -11,25 +12,19 @@ use crate::widgets;
 const SNAP: f32 = 0.04;
 
 impl App {
-    pub(super) fn mix_panel(&mut self, ui: &mut Ui) {
+    pub(super) fn chat_mix(&mut self, ui: &mut Ui) {
         let s = self.s();
-        widgets::card(ui, |ui| {
-            let mut on = self.cfg.chat_mix.enabled;
-            if widgets::setting_row(ui, s.mix_title, s.mix_desc, &mut on, true) {
-                self.cfg.chat_mix.enabled = on;
-                self.mark_dirty();
-            }
-            if !self.cfg.chat_mix.enabled {
-                return;
-            }
-            ui.add_space(10.0);
-            self.mix_balance(ui);
-            widgets::spaced_divider(ui, 8.0, 8.0);
-            self.voice_apps(ui);
-        });
+        let mut on = self.cfg.chat_mix.enabled;
+        if widgets::setting_row(ui, s.mix_title, s.mix_brief, &mut on, true) {
+            self.cfg.chat_mix.enabled = on;
+            self.mark_dirty();
+        }
+        ui.add_space(12.0);
+        self.mix_balance(ui, on);
+        motion::reveal(ui, "voice row", on, |ui| widgets::disclosure(ui, s.mix_apps, &mut self.view.voice_open));
     }
 
-    fn mix_balance(&mut self, ui: &mut Ui) {
+    fn mix_balance(&mut self, ui: &mut Ui, enabled: bool) {
         let s = self.s();
         let b = self.cfg.chat_mix.balance;
         let value = if b.abs() < 0.005 {
@@ -38,27 +33,30 @@ impl App {
             let side = if b > 0.0 { s.mix_game } else { s.mix_voice };
             s.mix_lowered.replace("{side}", side).replace("{pct}", &format!("{:.0}", b.abs() * 100.0))
         };
-        widgets::row_title(ui, "", Some(value), true);
-        let changed = ui
-            .horizontal(|ui| {
-                ui.label(RichText::new(s.mix_game).color(theme::colors(ui).secondary));
-                let label_w = 48.0;
-                let size = vec2((ui.available_width() - label_w).max(80.0), 26.0);
-                let changed = ui.allocate_ui(size, |ui| balance_slider(ui, b)).inner;
-                ui.label(RichText::new(s.mix_voice).color(theme::colors(ui).secondary));
-                changed
-            })
-            .inner;
-        if let Some(nb) = changed {
+        let label = |t: &str, ui: &Ui| RichText::new(t).font(theme::font(13.0)).color(theme::colors(ui).secondary);
+        ui.scope(|ui| {
+            ui.spacing_mut().interact_size.y = 18.0;
+            ui.horizontal(|ui| {
+                let row = ui.max_rect();
+                ui.label(label(s.mix_game, ui));
+                ui.with_layout(eframe::egui::Layout::right_to_left(eframe::egui::Align::Center), |ui| {
+                    ui.label(label(s.mix_voice, ui));
+                });
+                let color = theme::colors(ui).subdued;
+                let centre = eframe::egui::pos2(row.center().x, ui.min_rect().center().y);
+                ui.painter().text(centre, eframe::egui::Align2::CENTER_CENTER, value, theme::font(12.0), color);
+            });
+        });
+        if let Some(nb) = balance_slider(ui, b, enabled) {
             self.cfg.chat_mix.balance = nb;
             self.mark_dirty();
         }
     }
 
     /// The voice chat programs, removable, and a field to add one.
-    fn voice_apps(&mut self, ui: &mut Ui) {
+    pub(super) fn voice_apps(&mut self, ui: &mut Ui) {
         let s = self.s();
-        widgets::desc(ui, s.mix_apps);
+        widgets::heading(ui, s.mix_apps);
         ui.add_space(6.0);
         let mut remove = None;
         ui.horizontal_wrapped(|ui| {
@@ -70,6 +68,9 @@ impl App {
         });
         ui.add_space(6.0);
         let add = exe_input(ui, &mut self.view.voice_input, s.mix_app_hint, s.add);
+
+        ui.add_space(6.0);
+        widgets::caption(ui, s.mix_desc);
 
         let apps = &mut self.cfg.chat_mix.voice_apps;
         let mut dirty = false;
@@ -90,9 +91,9 @@ impl App {
 }
 
 /// The balance as a 0..1 slider; the new balance (-1..1) when moved.
-fn balance_slider(ui: &mut Ui, balance: f32) -> Option<f32> {
+fn balance_slider(ui: &mut Ui, balance: f32, enabled: bool) -> Option<f32> {
     let mut v = (balance + 1.0) / 2.0;
-    let r = widgets::slider(ui, &mut v, true);
+    let r = widgets::slider_from(ui, &mut v, 0.5, enabled);
     if r.double_clicked() {
         return Some(0.0);
     }

@@ -5,6 +5,7 @@ use eframe::egui::{
     StrokeKind, Ui, pos2, vec2,
 };
 
+use crate::motion;
 use crate::theme;
 
 /// The surface used for grouped controls.
@@ -12,10 +13,9 @@ pub fn panel(ui: &Ui) -> Frame {
     let colors = theme::colors(ui);
     Frame::new()
         .fill(colors.panel)
-        .stroke(Stroke::new(1.0, colors.line))
-        .shadow(egui::epaint::Shadow { offset: [0, 3], blur: 14, spread: 0, color: colors.shadow })
+        .shadow(egui::epaint::Shadow { offset: [0, 1], blur: 3, spread: 0, color: Color32::from_black_alpha(14) })
         .corner_radius(CornerRadius::same(theme::R_CARD))
-        .inner_margin(Margin::same(24))
+        .inner_margin(Margin::symmetric(20, 16))
 }
 
 /// A `panel` spanning the available width.
@@ -26,6 +26,52 @@ pub fn card<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
             add(ui)
         })
         .inner
+}
+
+/// Which card of a `card_pair` is being filled.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Side {
+    Left,
+    Right,
+}
+
+/// Two cards side by side and equally tall, the right one `right` wide; one
+/// above the other when there is no room. `add` is called for each.
+pub fn card_pair(ui: &mut Ui, right: f32, mut add: impl FnMut(Side, &mut Ui)) {
+    let full = ui.available_rect_before_wrap();
+    if full.width() < theme::TWO_COLUMNS {
+        card(ui, |ui| add(Side::Left, ui));
+        ui.add_space(theme::CARD_SPACE);
+        card(ui, |ui| add(Side::Right, ui));
+        return;
+    }
+    let split = full.right() - right;
+    let id = ui.next_auto_id().with("card_pair");
+    // Contents set the height, so the shorter card learns it a pass later.
+    let shared: f32 = ui.data(|d| d.get_temp(id)).unwrap_or_default();
+    let mut tallest = 0.0f32;
+    let mut used = Rect::NOTHING;
+    for (side, x) in [(Side::Left, full.left()..=split - theme::GAP), (Side::Right, split..=full.right())] {
+        let rect = Rect::from_x_y_ranges(x, full.y_range());
+        let mut column = ui.new_child(egui::UiBuilder::new().id_salt((id, side == Side::Left)).max_rect(rect));
+        card(&mut column, |ui| {
+            add(side, ui);
+            tallest = tallest.max(ui.min_rect().height());
+            ui.expand_to_include_y(ui.min_rect().top() + shared);
+        });
+        used |= column.min_rect();
+    }
+    if (tallest - shared).abs() > 0.5 {
+        ui.data_mut(|d| d.insert_temp(id, tallest));
+        if shared == 0.0 {
+            // First time here: lay out again now, so uneven cards are never seen.
+            ui.ctx().request_discard("card_pair height");
+        } else {
+            // Contents that unfold change it every frame; one frame late is fine.
+            ui.ctx().request_repaint();
+        }
+    }
+    ui.advance_cursor_after_rect(used);
 }
 
 /// `left` on the left; `right` laid out from the right edge, vertically centred.
@@ -46,7 +92,7 @@ pub fn heading_row<R>(ui: &mut Ui, title: &str, actions: impl FnOnce(&mut Ui) ->
 pub fn labeled_row<R>(ui: &mut Ui, label: &str, control: impl FnOnce(&mut Ui) -> R) -> R {
     let colors = theme::colors(ui);
     let left = |ui: &mut Ui| {
-        ui.set_min_height(theme::CONTROL_HEIGHT);
+        ui.set_min_height(theme::ROW_HEIGHT);
         ui.label(RichText::new(label).color(colors.text));
     };
     split_row(ui, left, control)
@@ -78,7 +124,7 @@ pub fn spaced_divider(ui: &mut Ui, above: f32, below: f32) {
 
 /// Single-line text field in the suite's style.
 pub fn text_field<'a>(text: &'a mut String, hint: &'a str, width: f32) -> egui::TextEdit<'a> {
-    egui::TextEdit::singleline(text).hint_text(hint).desired_width(width).margin(Margin::symmetric(10, 7))
+    egui::TextEdit::singleline(text).hint_text(hint).desired_width(width).margin(Margin::symmetric(10, 6))
 }
 
 /// A text field with an "add" button. Returns the text when it is submitted
@@ -115,28 +161,150 @@ impl Notice {
     }
 }
 
-/// Preset pill. `selected` = currently applied.
-pub fn chip(ui: &mut Ui, text: &str, selected: bool) -> Response {
-    let colors = theme::colors(ui);
-    let galley = ui.painter().layout_no_wrap(text.to_owned(), theme::font(14.0), Color32::PLACEHOLDER);
-    let size = vec2((galley.size().x + 24.0).max(theme::CONTROL_HEIGHT), theme::CONTROL_HEIGHT);
-    let (rect, resp) = ui.allocate_exact_size(size, Sense::click());
-    let hovered = resp.hovered();
-    let (fill, stroke, fg) = if selected {
-        (colors.accent_dim, Stroke::NONE, colors.accent)
-    } else if hovered {
-        (colors.hover, Stroke::NONE, colors.text)
-    } else {
-        (colors.raised, Stroke::NONE, colors.secondary)
-    };
-    let p = ui.painter();
-    p.rect(rect.shrink2(vec2(0.0, 4.0)), CornerRadius::same(12), fill, stroke, StrokeKind::Inside);
-    p.galley(rect.center() - galley.size() / 2.0, galley, fg);
-    focus_ring(ui, &resp, rect, 12);
-    if hovered {
+/// How a button looks while the pointer is on it: the fill (`rest`, eased to
+/// `hover`, then `pressed` as soon as the button goes down) and its rectangle,
+/// which shrinks slightly under the press.
+fn button_look(ui: &Ui, resp: &Response, rect: Rect, [rest, hover, pressed]: [Color32; 3]) -> (Rect, Color32) {
+    let ctx = ui.ctx();
+    let hot = ctx.animate_bool_responsive(resp.id.with("hot"), resp.enabled() && resp.hovered());
+    let down = ctx.animate_bool_responsive(resp.id.with("down"), resp.is_pointer_button_down_on());
+    let fill = rest.lerp_to_gamma(hover, hot).lerp_to_gamma(pressed, down);
+    (rect.shrink2(rect.size() * 0.015 * down), fill)
+}
+
+fn pointing_hand(ui: &Ui, resp: &Response) {
+    if resp.enabled() && resp.hovered() {
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
     }
+}
+
+/// The soft shadow under something that sits on top of a track.
+fn lift(ui: &Ui, rect: Rect, radius: u8) {
+    let shadow = egui::epaint::Shadow { offset: [0, 1], blur: 4, spread: 0, color: theme::colors(ui).shadow };
+    ui.painter().add(shadow.as_shape(rect, CornerRadius::same(radius)));
+}
+
+/// Round white knob of a switch or slider.
+fn knob(ui: &Ui, centre: egui::Pos2, radius: f32, color: Color32) {
+    lift(ui, Rect::from_center_size(centre, vec2(radius, radius) * 2.0), radius as u8);
+    let edge = Stroke::new(0.5, Color32::from_black_alpha(40));
+    ui.painter().circle(centre, radius, color, edge);
+}
+
+/// `list_row` with a menu: on the three dots that take the check mark's place
+/// under the pointer, while the caller puts
+/// the same one on a right click.
+pub fn list_row_menu(ui: &mut Ui, text: &str, selected: bool, menu: impl FnOnce(&mut Ui)) -> Response {
+    let rect = Rect::from_min_size(ui.cursor().min, vec2(ui.available_width(), LIST_ROW_H));
+    let dots = Rect::from_center_size(pos2(rect.right() - 6.0, rect.center().y), vec2(28.0, LIST_ROW_H));
+    let id = ui.scope_id().with(("row menu", rect.top() as i32));
+    let used = ui.data(|d| d.get_temp::<bool>(id)).unwrap_or_default();
+    let show = used || ui.rect_contains_pointer(rect.union(dots));
+    let row = list_row_marked(ui, text, selected, selected && !show);
+    let button = ui.interact(dots, id, Sense::click());
+    if show {
+        let colors = theme::colors(ui);
+        let color = if button.hovered() { colors.text } else { colors.secondary };
+        paint_dots(ui, dots.center(), color);
+        pointing_hand(ui, &button);
+    }
+    let on_button = egui::Popup::menu(&button).show(|ui| menu_contents(ui, menu));
+    // Stay visible while the menu is open or the keyboard is on it.
+    let used = on_button.is_some() || button.has_focus();
+    ui.data_mut(|d| d.insert_temp(id, used));
+    row
+}
+
+/// A line of a pick-one list, with a check mark on the current choice.
+pub fn list_row(ui: &mut Ui, text: &str, selected: bool) -> Response {
+    list_row_marked(ui, text, selected, selected)
+}
+
+fn list_row_marked(ui: &mut Ui, text: &str, selected: bool, mark: bool) -> Response {
+    let colors = theme::colors(ui);
+    let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), LIST_ROW_H), Sense::click());
+    // Text lines up with the captions; the highlight reaches past it.
+    let row = rect.expand2(vec2(10.0, 0.0));
+    let chosen = ui.ctx().animate_bool_responsive(resp.id.with("chosen"), selected);
+    let rest = colors.panel.lerp_to_gamma(colors.accent_dim, chosen);
+    let on = colors.raised.lerp_to_gamma(colors.accent_dim, chosen);
+    let (visual, fill) = button_look(ui, &resp, row, [rest, on, colors.hover]);
+    ui.painter().rect_filled(visual, CornerRadius::same(theme::R_SMALL), fill);
+    let fg = if selected { colors.tint } else { colors.text };
+    let width = rect.width() - 20.0;
+    let galley = RichText::new(text).font(theme::font(14.0));
+    let galley = egui::WidgetText::from(galley).into_galley(
+        ui,
+        Some(egui::TextWrapMode::Truncate),
+        width,
+        egui::TextStyle::Body,
+    );
+    ui.painter().galley(pos2(rect.left(), rect.center().y - galley.size().y / 2.0), galley, fg);
+    // The check mark is drawn stroke by stroke, like a pen would.
+    let pen = ui.ctx().animate_bool_with_time(resp.id.with("mark"), mark, theme::duration(theme::MOVE));
+    if mark && pen > 0.0 {
+        let c = pos2(rect.right() - 6.0, rect.center().y);
+        let [start, corner, end] = [vec2(-5.0, 0.0), vec2(-1.5, 3.5), vec2(5.0, -4.0)].map(|v| c + v);
+        let mut mark = vec![start, start.lerp(corner, (pen * 3.0).min(1.0))];
+        if pen > 1.0 / 3.0 {
+            mark.push(corner.lerp(end, (pen * 3.0 - 1.0) / 2.0));
+        }
+        ui.painter().line(mark, Stroke::new(1.8, colors.tint));
+    }
+    focus_ring(ui, &resp, row, theme::R_SMALL);
+    pointing_hand(ui, &resp);
     resp
+}
+
+pub const LIST_ROW_H: f32 = 30.0;
+
+/// Small grey caption above part of a list.
+pub fn caption(ui: &mut Ui, text: &str) {
+    let color = theme::colors(ui).subdued;
+    ui.label(RichText::new(text).font(theme::font(12.0)).color(color));
+}
+
+/// A line that opens and closes the details below it.
+pub fn disclosure(ui: &mut Ui, text: &str, open: &mut bool) {
+    let colors = theme::colors(ui);
+    let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), LIST_ROW_H), Sense::click());
+    if resp.clicked() {
+        *open = !*open;
+    }
+    let fg = if resp.hovered() { colors.text } else { colors.secondary };
+    let font = theme::font(13.0);
+    ui.painter().text(rect.left_center(), egui::Align2::LEFT_CENTER, text, font, fg);
+    // Points right when closed and turns down when open.
+    let turn =
+        egui::emath::Rot2::from_angle(ui.ctx().animate_bool_responsive(resp.id, *open) * std::f32::consts::FRAC_PI_2);
+    let c = pos2(rect.right() - 6.0, rect.center().y);
+    let mark = [vec2(-2.0, -4.0), vec2(2.0, 0.0), vec2(-2.0, 4.0)].map(|v| c + turn * v);
+    ui.painter().line(mark.to_vec(), Stroke::new(1.5, fg));
+    focus_ring(ui, &resp, rect, theme::R_SMALL);
+    pointing_hand(ui, &resp);
+}
+
+/// Square button with three dots that opens a menu of less common actions.
+pub fn more_menu(ui: &mut Ui, add: impl FnOnce(&mut Ui)) {
+    let colors = theme::colors(ui);
+    let (rect, resp) = ui.allocate_exact_size(vec2(1.0, 1.0) * theme::CONTROL_HEIGHT, Sense::click());
+    let (visual, fill) = button_look(ui, &resp, rect, [colors.raised, colors.hover, colors.pressed]);
+    ui.painter().rect_filled(visual, CornerRadius::same(theme::R_SMALL), fill);
+    paint_dots(ui, rect.center(), colors.text);
+    focus_ring(ui, &resp, rect, theme::R_SMALL);
+    pointing_hand(ui, &resp);
+    egui::Popup::menu(&resp).show(|ui| menu_contents(ui, add));
+}
+
+fn paint_dots(ui: &Ui, centre: egui::Pos2, color: Color32) {
+    for dx in [-5.0, 0.0, 5.0] {
+        ui.painter().circle_filled(centre + vec2(dx, 0.0), 1.5, color);
+    }
+}
+
+fn menu_contents(ui: &mut Ui, add: impl FnOnce(&mut Ui)) {
+    ui.set_min_width(140.0);
+    add(ui);
 }
 
 /// Lightweight action button for secondary controls.
@@ -144,37 +312,40 @@ pub fn ghost(ui: &mut Ui, text: &str) -> Response {
     ghost_toggle(ui, text, true, false)
 }
 
-/// `ghost` with an enabled state and an "on" state (accent outline).
+/// `ghost` with an enabled state and an "on" state (accent tint).
 pub fn ghost_toggle(ui: &mut Ui, text: &str, enabled: bool, on: bool) -> Response {
     let colors = theme::colors(ui);
     let galley = ui.painter().layout_no_wrap(text.to_owned(), theme::font(13.0), Color32::PLACEHOLDER);
-    let size = vec2((galley.size().x + 28.0).max(theme::CONTROL_HEIGHT), theme::CONTROL_HEIGHT);
+    let size = vec2((galley.size().x + 24.0).max(theme::CONTROL_HEIGHT), theme::CONTROL_HEIGHT);
     let sense = if enabled { Sense::click() } else { Sense::hover() };
     let (rect, resp) = ui.allocate_exact_size(size, sense);
-    let hot = enabled && resp.hovered();
-    let fg = if !enabled {
-        colors.panel.lerp_to_gamma(colors.subdued, 0.65)
+    let (fills, fg) = if !enabled {
+        ([colors.raised.gamma_multiply(0.6); 3], colors.panel.lerp_to_gamma(colors.subdued, 0.65))
     } else if on {
-        colors.accent
-    } else if hot {
-        colors.text
+        ([colors.accent_dim; 3], colors.tint)
     } else {
-        colors.secondary
+        ([colors.raised, colors.hover, colors.pressed], colors.text)
     };
-    let fill = if on {
-        colors.accent_dim
-    } else if hot {
-        colors.hover
-    } else {
-        Color32::TRANSPARENT
-    };
-    let visual = rect.shrink2(vec2(0.0, 4.0));
-    ui.painter().rect(visual, CornerRadius::same(18), fill, Stroke::new(1.0, colors.line), StrokeKind::Inside);
+    let (visual, fill) = button_look(ui, &resp, rect, fills);
+    ui.painter().rect_filled(visual, CornerRadius::same(theme::R_SMALL), fill);
     ui.painter().galley(rect.center() - galley.size() / 2.0, galley, fg);
-    focus_ring(ui, &resp, visual, 18);
-    if hot {
-        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+    focus_ring(ui, &resp, rect, theme::R_SMALL);
+    if enabled {
+        pointing_hand(ui, &resp);
     }
+    resp
+}
+
+/// A full-width notice in the sidebar that can be clicked.
+pub fn update_pill(ui: &mut Ui, text: &str) -> Response {
+    let colors = theme::colors(ui);
+    let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), theme::CONTROL_HEIGHT), Sense::click());
+    let hover = colors.accent_dim.lerp_to_gamma(colors.tint, 0.12);
+    let (visual, fill) = button_look(ui, &resp, rect, [colors.accent_dim, hover, hover]);
+    ui.painter().rect_filled(visual, CornerRadius::same(theme::R_SMALL), fill);
+    ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER, text, theme::font(13.0), colors.tint);
+    focus_ring(ui, &resp, rect, theme::R_SMALL);
+    pointing_hand(ui, &resp);
     resp
 }
 
@@ -184,30 +355,96 @@ pub fn primary(ui: &mut Ui, text: &str) -> Response {
 }
 
 pub fn primary_enabled(ui: &mut Ui, text: &str, enabled: bool) -> Response {
-    let colors = theme::colors(ui);
-    let color = if enabled { colors.on_accent } else { colors.subdued };
-    let galley = ui.painter().layout_no_wrap(text.to_owned(), theme::font_strong(14.0), color);
-    let size = vec2(galley.size().x + 32.0, theme::CONTROL_HEIGHT);
-    let (rect, resp) = ui.allocate_exact_size(size, if enabled { Sense::click() } else { Sense::hover() });
-    let hover = ui.ctx().animate_bool_with_time(resp.id, enabled && resp.hovered(), 0.14);
-    let fill = if enabled { colors.accent.lerp_to_gamma(colors.accent_hover, hover) } else { colors.raised };
-    let visual = rect.shrink2(vec2(0.0, 3.0));
-    ui.painter().rect_filled(visual, CornerRadius::same(19), fill);
-    ui.painter().galley(rect.center() - galley.size() / 2.0, galley, color);
-    focus_ring(ui, &resp, visual, 19);
-    if enabled && resp.hovered() {
-        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+    if !enabled {
+        return ghost_toggle(ui, text, false, false);
     }
+    let colors = theme::colors(ui);
+    let galley = ui.painter().layout_no_wrap(text.to_owned(), theme::font_strong(13.0), colors.on_accent);
+    let size = vec2(galley.size().x + 28.0, theme::CONTROL_HEIGHT);
+    let (rect, resp) = ui.allocate_exact_size(size, Sense::click());
+    let (visual, fill) = button_look(ui, &resp, rect, [colors.accent, colors.accent_hover, colors.accent_hover]);
+    ui.painter().rect_filled(visual, CornerRadius::same(theme::R_SMALL), fill);
+    ui.painter().galley(rect.center() - galley.size() / 2.0, galley, colors.on_accent);
+    focus_ring(ui, &resp, rect, theme::R_SMALL);
+    pointing_hand(ui, &resp);
     resp
+}
+
+/// One choice of a `segmented` control.
+pub struct Segment<'a, T> {
+    value: T,
+    label: &'a str,
+    /// Why it cannot be picked; `None` = it can.
+    unavailable: Option<&'a str>,
+}
+
+impl<'a, T> Segment<'a, T> {
+    pub fn new(value: T, label: &'a str) -> Self {
+        Self { value, label, unavailable: None }
+    }
+
+    /// Cannot be picked unless `available`; `why` is shown on hover.
+    pub fn available(mut self, available: bool, why: &'a str) -> Self {
+        self.unavailable = (!available).then_some(why);
+        self
+    }
+}
+
+/// A single choice from a few closely related options, all equally wide.
+/// Returns the option picked, if it is not the current one.
+pub fn segmented<T: Copy + PartialEq>(ui: &mut Ui, current: T, segments: &[Segment<'_, T>]) -> Option<T> {
+    const INSET: f32 = 2.0;
+    let colors = theme::colors(ui);
+    let galleys: Vec<_> = segments
+        .iter()
+        .map(|s| ui.painter().layout_no_wrap(s.label.to_owned(), theme::font(13.0), Color32::PLACEHOLDER))
+        .collect();
+    let width = galleys.iter().map(|g| g.size().x).fold(0.0, f32::max).ceil() + 28.0;
+    let size = vec2(width * segments.len() as f32 + INSET * 2.0, theme::CONTROL_HEIGHT);
+    let (rect, group) = ui.allocate_exact_size(size, Sense::hover());
+    let cell = |i: f32| {
+        Rect::from_min_size(rect.min + vec2(INSET + width * i, INSET), vec2(width, rect.height() - INSET * 2.0))
+    };
+    ui.painter().rect_filled(rect, CornerRadius::same(theme::R_SMALL), colors.raised);
+    let selected = segments.iter().position(|s| s.value == current);
+    if let Some(i) = selected {
+        // The selection slides to its new place instead of jumping.
+        let thumb = cell(motion::follow(ui, group.id.with("thumb"), i as f32, 1.0, false));
+        lift(ui, thumb, theme::R_SMALL - 2);
+        ui.painter().rect_filled(thumb, CornerRadius::same(theme::R_SMALL - 2), colors.thumb);
+    }
+    let mut picked = None;
+    for (i, (segment, galley)) in segments.iter().zip(galleys).enumerate() {
+        let sense = if segment.unavailable.is_some() { Sense::hover() } else { Sense::click() };
+        let mut resp = ui.interact(cell(i as f32), group.id.with(i), sense);
+        let fg = if segment.unavailable.is_some() {
+            colors.panel.lerp_to_gamma(colors.subdued, 0.65)
+        } else if selected == Some(i) || resp.hovered() {
+            colors.text
+        } else {
+            colors.secondary
+        };
+        ui.painter().galley(resp.rect.center() - galley.size() / 2.0, galley, fg);
+        focus_ring(ui, &resp, resp.rect, theme::R_SMALL - 2);
+        if let Some(why) = segment.unavailable {
+            resp = resp.on_hover_text(why);
+        } else {
+            pointing_hand(ui, &resp);
+        }
+        if resp.clicked() && selected != Some(i) {
+            picked = Some(segment.value);
+        }
+    }
+    picked
 }
 
 fn focus_ring(ui: &Ui, resp: &Response, rect: Rect, r: u8) {
     let colors = theme::colors(ui);
     if resp.has_focus() {
         ui.painter().rect_stroke(
-            rect.expand(3.0),
-            CornerRadius::same(r + 3),
-            Stroke::new(1.5, colors.accent.gamma_multiply(0.7)),
+            rect.expand(2.0),
+            CornerRadius::same(r + 2),
+            Stroke::new(2.0, colors.tint.gamma_multiply(0.7)),
             StrokeKind::Outside,
         );
     }
@@ -216,89 +453,101 @@ fn focus_ring(ui: &Ui, resp: &Response, rect: Rect, r: u8) {
 /// On/off switch. Returns a response that is `changed()` when toggled.
 pub fn switch(ui: &mut Ui, on: &mut bool, enabled: bool) -> Response {
     let colors = theme::colors(ui);
-    let size = vec2(48.0, theme::CONTROL_HEIGHT);
+    let size = vec2(42.0, theme::CONTROL_HEIGHT);
     let sense = if enabled { Sense::click() } else { Sense::hover() };
     let (rect, mut resp) = ui.allocate_exact_size(size, sense);
     if enabled && resp.clicked() {
         *on = !*on;
         resp.mark_changed();
     }
-    let t = ui.ctx().animate_bool_responsive(resp.id, *on);
-    let track = if enabled { colors.raised.lerp_to_gamma(colors.accent, t) } else { colors.raised };
-    let pill = Rect::from_center_size(rect.center(), vec2(46.0, 26.0));
-    let p = ui.painter();
-    p.rect(
-        pill,
-        CornerRadius::same(13),
-        track,
-        Stroke::new(1.0, if *on { colors.accent } else { colors.line }),
-        StrokeKind::Inside,
-    );
-    let x = egui::lerp((pill.left() + 13.0)..=(pill.right() - 13.0), t);
-    let knob = if enabled { Color32::WHITE } else { colors.panel };
-    p.circle_filled(pos2(x, pill.center().y), 10.0, knob);
-    p.circle_stroke(pos2(x, pill.center().y), 10.0, Stroke::new(1.0, colors.line));
+    let t = motion::follow(ui, resp.id.with("on"), f32::from(u8::from(*on)), 1.0, false).clamp(0.0, 1.0);
+    let pill = Rect::from_center_size(rect.center(), vec2(42.0, 25.0));
+    let track = if enabled { colors.track.lerp_to_gamma(colors.accent, t) } else { colors.raised };
+    ui.painter().rect_filled(pill, CornerRadius::same(13), track);
+    // Pressed, the knob stretches towards the side it is about to move to.
+    let press = ui.ctx().animate_bool_responsive(resp.id.with("press"), resp.is_pointer_button_down_on());
+    let size = vec2(21.0 + 5.0 * press, 21.0);
+    let x = egui::lerp((pill.left() + 2.0 + size.x / 2.0)..=(pill.right() - 2.0 - size.x / 2.0), t);
+    let knob = Rect::from_center_size(pos2(x, pill.center().y), size);
+    lift(ui, knob, 10);
+    let edge = Stroke::new(0.5, Color32::from_black_alpha(40));
+    let fill = if enabled { Color32::WHITE } else { colors.panel };
+    ui.painter().rect(knob, CornerRadius::same(10), fill, edge, StrokeKind::Middle);
     focus_ring(ui, &resp, pill, 13);
-    if enabled && resp.hovered() {
-        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+    if enabled {
+        pointing_hand(ui, &resp);
     }
     resp
 }
 
 /// Horizontal slider over 0..=1 with an accent fill. Arrow keys step 1%.
 pub fn slider(ui: &mut Ui, value: &mut f32, enabled: bool) -> Response {
+    slider_from(ui, value, 0.0, enabled)
+}
+
+/// `slider` whose fill starts at `origin`: 0.5 for a balance.
+pub fn slider_from(ui: &mut Ui, value: &mut f32, origin: f32, enabled: bool) -> Response {
+    const KNOB: f32 = 10.0;
     let colors = theme::colors(ui);
-    let h = theme::CONTROL_HEIGHT;
     let sense = if enabled { Sense::click_and_drag() } else { Sense::hover() };
-    let (rect, mut resp) = ui.allocate_exact_size(vec2(ui.available_width(), h), sense);
-    let rail = Rect::from_center_size(rect.center(), vec2(rect.width() - 16.0, 4.0));
-    if enabled {
-        if let Some(p) = resp.interact_pointer_pos() {
-            if resp.dragged() || resp.clicked() {
-                let v = egui::remap_clamp(p.x, rail.left()..=rail.right(), 0.0..=1.0);
-                let v = (v * 100.0).round() / 100.0;
-                if v != *value {
-                    *value = v;
-                    resp.mark_changed();
-                }
-            }
-            resp.request_focus();
-        }
-        if resp.has_focus() {
-            let (l, r) = ui.input(|i| (i.key_pressed(Key::ArrowLeft), i.key_pressed(Key::ArrowRight)));
-            let d = if r {
-                0.01
-            } else if l {
-                -0.01
-            } else {
-                0.0
-            };
-            if d != 0.0 {
-                *value = ((*value + d) * 100.0).round().clamp(0.0, 100.0) / 100.0;
-                resp.mark_changed();
-            }
-            ui.memory_mut(|m| {
-                m.set_focus_lock_filter(resp.id, egui::EventFilter { horizontal_arrows: true, ..Default::default() });
-            });
-        }
+    let (rect, mut resp) = ui.allocate_exact_size(vec2(ui.available_width(), theme::CONTROL_HEIGHT), sense);
+    let rail = Rect::from_center_size(rect.center(), vec2(rect.width() - KNOB * 2.0, 4.0));
+    if enabled && slider_input(ui, &resp, rail, value) {
+        resp.mark_changed();
     }
-    let p = ui.painter();
-    let x = egui::lerp(rail.left()..=rail.right(), value.clamp(0.0, 1.0));
-    let (fill, knob) = if enabled { (colors.accent, Color32::WHITE) } else { (colors.line, colors.raised) };
-    p.rect_filled(rail, CornerRadius::same(2), colors.raised);
-    p.rect_filled(Rect::from_min_max(rail.min, pos2(x, rail.max.y)), CornerRadius::same(2), fill);
-    let active = enabled && (resp.hovered() || resp.dragged() || resp.has_focus());
-    let knob_radius = if active { 10.0 } else { 9.0 };
-    p.circle_filled(pos2(x, rail.center().y), knob_radius, knob);
-    p.circle_stroke(
-        pos2(x, rail.center().y),
-        knob_radius,
-        Stroke::new(1.0, if active { colors.accent } else { colors.subdued }),
-    );
+    let x_of = |v: f32| egui::lerp(rail.left()..=rail.right(), v.clamp(0.0, 1.0));
+    // Under the pointer the knob follows exactly; a preset makes it glide.
+    let held = resp.dragged() || resp.is_pointer_button_down_on();
+    let shown = motion::follow(ui, resp.id.with("value"), *value, 1.0, held);
+    let (x, from) = (x_of(shown), x_of(origin));
+    let full = Rect::from_x_y_ranges(rect.x_range(), rail.y_range());
+    ui.painter().rect_filled(full, CornerRadius::same(2), if enabled { colors.track } else { colors.raised });
+    if enabled {
+        // A fill from the start covers the rail's rounded end too.
+        let from = if origin <= 0.0 { full.left() } else { from };
+        let fill = Rect::from_x_y_ranges(from.min(x)..=from.max(x), rail.y_range());
+        ui.painter().rect_filled(fill, CornerRadius::same(2), colors.accent);
+    }
+    let grow = ui.ctx().animate_bool_responsive(resp.id.with("grow"), enabled && held);
+    let centre = pos2(x, rail.center().y);
+    knob(ui, centre, KNOB + grow, if enabled { Color32::WHITE } else { colors.thumb });
     if resp.has_focus() {
-        p.circle_stroke(pos2(x, rail.center().y), 12.0, Stroke::new(1.5, colors.accent.gamma_multiply(0.6)));
+        ui.painter().circle_stroke(centre, KNOB + 3.0, Stroke::new(2.0, colors.tint.gamma_multiply(0.6)));
     }
     resp
+}
+
+/// Pointer and arrow keys on a slider. True if they changed `value`.
+fn slider_input(ui: &Ui, resp: &Response, rail: Rect, value: &mut f32) -> bool {
+    let before = *value;
+    if let Some(p) = resp.interact_pointer_pos() {
+        if resp.dragged() || resp.clicked() {
+            let v = egui::remap_clamp(p.x, rail.left()..=rail.right(), 0.0..=1.0);
+            *value = (v * 100.0).round() / 100.0;
+        }
+        resp.request_focus();
+    }
+    if resp.has_focus() {
+        let (l, r) = ui.input(|i| (i.key_pressed(Key::ArrowLeft), i.key_pressed(Key::ArrowRight)));
+        if l != r {
+            let step = if r { 0.01 } else { -0.01 };
+            *value = ((*value + step) * 100.0).round().clamp(0.0, 100.0) / 100.0;
+        }
+        ui.memory_mut(|m| {
+            m.set_focus_lock_filter(resp.id, egui::EventFilter { horizontal_arrows: true, ..Default::default() });
+        });
+    }
+    *value != before
+}
+
+/// Small label and value above a slider that belongs to the card's heading.
+pub fn value_row(ui: &mut Ui, label: &str, value: &str) {
+    let color = theme::colors(ui).secondary;
+    ui.scope(|ui| {
+        ui.spacing_mut().interact_size.y = 18.0;
+        let text = |t: &str| RichText::new(t).font(theme::font(13.0)).color(color);
+        split_row(ui, |ui| _ = ui.label(text(label)), |ui| _ = ui.label(text(value)));
+    });
 }
 
 /// Title on the left, optional right-aligned value, used above a slider.
@@ -307,16 +556,16 @@ pub fn row_title(ui: &mut Ui, title: &str, value: Option<String>, enabled: bool)
     ui.scope(|ui| {
         ui.spacing_mut().interact_size.y = 22.0;
         let title_color = if enabled { colors.text } else { colors.secondary };
-        let label = RichText::new(title).font(theme::font_strong(17.0)).color(title_color);
+        let label = RichText::new(title).font(theme::font_strong(16.0)).color(title_color);
         if let Some(v) = value {
-            let value_color = if enabled { colors.accent } else { colors.subdued };
+            let value_color = if enabled { colors.secondary } else { colors.subdued };
             split_row(
                 ui,
                 |ui| {
                     ui.label(label);
                 },
                 |ui| {
-                    ui.label(RichText::new(v).font(theme::font_strong(15.0)).color(value_color));
+                    ui.label(RichText::new(v).font(theme::font(14.0)).color(value_color));
                 },
             );
         } else {
@@ -346,7 +595,7 @@ pub fn battery(ui: &mut Ui, level: u8) {
     let color = match level {
         0..=10 => colors.danger,
         11..=20 => colors.warn,
-        _ => colors.accent,
+        _ => colors.good,
     };
     let inner = body.shrink(2.5);
     let w = inner.width() * level.min(100) as f32 / 100.0;
@@ -390,14 +639,24 @@ pub fn spinner(ui: &mut Ui) {
             c + vec2(a.cos(), a.sin()) * 6.0
         })
         .collect();
-    ui.painter().line(pts, Stroke::new(1.8, colors.accent));
+    ui.painter().line(pts, Stroke::new(1.8, colors.secondary));
     ui.ctx().request_repaint();
 }
 
-/// Left-aligned section heading inside the page.
+/// Up and down chevrons for a drop-down, which opens over the button.
+pub fn chevrons(ui: &Ui, rect: Rect, _: &egui::style::WidgetVisuals, _: bool) {
+    let stroke = Stroke::new(1.5, theme::colors(ui).secondary);
+    let c = rect.center();
+    for dir in [-1.0, 1.0] {
+        let y = c.y + dir * 2.5;
+        ui.painter().line(vec![pos2(c.x - 3.0, y), pos2(c.x, y + dir * 3.0), pos2(c.x + 3.0, y)], stroke);
+    }
+}
+
+/// Left-aligned heading inside a card.
 pub fn heading(ui: &mut Ui, text: &str) {
     let colors = theme::colors(ui);
-    ui.label(egui::RichText::new(text).font(theme::font_strong(18.0)).color(colors.text));
+    ui.label(egui::RichText::new(text).font(theme::font_strong(16.0)).color(colors.text));
 }
 
 /// Height of `level_meter`, so a neighbouring panel can reserve the same space.
@@ -413,23 +672,19 @@ pub fn level_meter(ui: &mut Ui, label: &str, level: f32, peak: f32, floor: f32) 
     let text_w = 56.0;
     // Same left inset as the slider rail so the two line up.
     let bar = Rect::from_min_max(
-        pos2(rect.left() + 8.0, rect.center().y - 3.0),
-        pos2(rect.right() - 8.0 - text_w, rect.center().y + 3.0),
+        pos2(rect.left(), rect.center().y - 3.0),
+        pos2(rect.right() - text_w, rect.center().y + 3.0),
     );
     let x = |db: f32| egui::lerp(bar.left()..=bar.right(), ((db - floor) / -floor).clamp(0.0, 1.0));
     let p = ui.painter();
-    p.rect_filled(bar, CornerRadius::same(3), colors.raised);
+    p.rect_filled(bar, CornerRadius::same(3), colors.track);
     if level > floor {
-        p.rect_filled(Rect::from_min_max(bar.min, pos2(x(level), bar.max.y)), CornerRadius::same(3), colors.accent);
+        p.rect_filled(Rect::from_min_max(bar.min, pos2(x(level), bar.max.y)), CornerRadius::same(3), colors.good);
     }
     if peak > floor {
         let px = x(peak);
         p.line_segment([pos2(px, bar.top() - 2.0), pos2(px, bar.bottom() + 2.0)], Stroke::new(2.0, colors.text));
     }
-    p.galley(
-        pos2(rect.right() - 8.0 - galley.size().x, rect.center().y - galley.size().y / 2.0),
-        galley,
-        colors.subdued,
-    );
+    p.galley(pos2(rect.right() - galley.size().x, rect.center().y - galley.size().y / 2.0), galley, colors.subdued);
     resp.on_hover_text(label);
 }

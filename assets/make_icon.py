@@ -1,4 +1,4 @@
-"""Generates assets/eposctl.ico and assets/logo.png.
+"""Generates assets/eposctl.ico, assets/logo.png and the installer's images.
 
 The two waveform silhouettes are drawn on a 32×32 grid. The app also uses
 logo.png for the sidebar, window and tray. Standard library only:
@@ -66,12 +66,38 @@ def rgba(size, ss=4):
     return bytes(out)
 
 
+def side_panel(width, height, logo, top, bottom):
+    """The logo on a soft vertical gradient, for the installer's last page."""
+    mark = rgba(logo)
+    stride = 1 + logo * 4
+    left, upper = (width - logo) // 2, (height - logo) * 2 // 5
+    out = bytearray()
+    for y in range(height):
+        t = y / (height - 1)
+        back = [round(a + (b - a) * t) for a, b in zip(top, bottom)]
+        out.append(0)
+        for x in range(width):
+            mx, my = x - left, y - upper
+            if 0 <= mx < logo and 0 <= my < logo:
+                at = my * stride + 1 + mx * 4
+                alpha = mark[at + 3] / 255
+                out += bytes(round(c * alpha + b * (1 - alpha)) for c, b in zip(mark[at:at + 3], back))
+            else:
+                out += bytes(back)
+            out.append(255)
+    return bytes(out)
+
+
 def png(size):
+    return png_file(size, size, rgba(size))
+
+
+def png_file(width, height, rows):
     def chunk(kind, data):
         return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
 
-    ihdr = struct.pack(">IIBBBBB", size, size, 8, 6, 0, 0, 0)
-    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", ihdr) + chunk(b"IDAT", zlib.compress(rgba(size), 9)) + chunk(b"IEND", b"")
+    ihdr = struct.pack(">IIBBBBB", width, height, 8, 6, 0, 0, 0)
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", ihdr) + chunk(b"IDAT", zlib.compress(rows, 9)) + chunk(b"IEND", b"")
 
 
 def ico(sizes):
@@ -90,4 +116,16 @@ with open(os.path.join(here, "eposctl.ico"), "wb") as f:
     f.write(ico([16, 20, 24, 32, 40, 48, 64, 128, 256]))
 with open(os.path.join(here, "logo.png"), "wb") as f:
     f.write(png(160))
+
+# Inno Setup scales these down to the screen's resolution.
+images = os.path.join(here, "..", "installer", "images")
+os.makedirs(images, exist_ok=True)
+for name, colors in (
+    ("side.png", ((0xF5, 0xF7, 0xFC), (0xD9, 0xE4, 0xFB))),
+    ("side-dark.png", ((0x2A, 0x2C, 0x33), (0x1B, 0x24, 0x3D))),
+):
+    with open(os.path.join(images, name), "wb") as f:
+        f.write(png_file(492, 942, side_panel(492, 942, 270, *colors)))
+with open(os.path.join(images, "logo.png"), "wb") as f:
+    f.write(png(174))
 print("ok")
