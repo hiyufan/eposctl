@@ -182,12 +182,18 @@ follows (observed):
 | ESPORT | -127 0 43 127 127 | 0 |
 | MOVIE  | 127 11 0 0 127 | 1 |
 
-The files also have `ECOMode` (0 in all four) and a `VoiceEnhancer`/`micEQ`
-flag whose effect is not known.
+The files also have `ECOMode` (0 in all four). `VoiceEnhancer`/`micEQ` picks the
+official app's voice preset: 0 off, 1 warm, 2 clear, 3 custom. Its curves, as the
+UI's nine sliders (127 = 6 dB):
+
+| Voice preset | Mic EQ sliders |
+|---|---|
+| Warm  | 127 127 85 -11 -64 -49 22 -64 0 |
+| Clear | -127 -127 -64 0 0 22 43 0 0 |
 
 Selecting ESPORT also wrote a mic EQ curve
-(`6 6 4.02 -0.52 -3.02 -2.31 1.04 -3.02 0`). MUSIC did not, so how presets
-relate to the mic EQ is still unknown.
+(`6 6 4.02 -0.52 -3.02 -2.31 1.04 -3.02 0`), which is Warm. MUSIC did not, although
+its file has `micEQ` 1, so when a preset applies its voice preset is still unknown.
 
 ## HID protocol ("Capricorn" datagrams)
 
@@ -229,7 +235,7 @@ service's query burst right after the headset reconnected):
 | `0x010F` | `17` | `07` | `0/1` | ANC off/on (headset button) |
 | `0x0004` | `0A` | `0C` | `6` | sidetone level, queried on connect |
 | `0x0004` | `0A` | `12` | `1` | noise reduction level, queried on connect |
-| `0x0004` | `01` | `20` | `1` | read side of setter `01/1F`, meaning unknown; queried on connect |
+| `0x0004` | `01` | `20` | `1` | auto power-off status (`GetAutoPowerOffTimerStatus`): 1 on, 0 off; queried on connect |
 | `0x0004` | `01` | `14` | `0x0101` | PID number (`parsePIDNumber`), queried on connect |
 | `0x0004` | `06` | `14` | 4 words | Bluetooth address (`parseBDAddr`), queried on connect. Identifies the unit; eposctl redacts it |
 | `0x01FF` | `08` | `F0` | `3, 0, 0, 0, 0` | Smart button short press, observed three times on H3PRO dongle `1395:0303`, node `4`. No matching report on the consumer-control collection. The button is on the right ear cup; the left one has the power button. In captures with quick double presses (firmware 1.3.5) no second or different event appeared, and a single press right after them was sometimes missing too. |
@@ -262,8 +268,8 @@ Recovered with Ghidra 12.1.4 from `EPOSGamingSuiteService` 1.12.2
 | 5 | `01, 0A` | no parser ("Opcode not supported"); may be an action | not sent |
 | 6 | `01, 0D` | firmware update type (`parseDfuType`) | not sent |
 | 7 | `01, 06` | **enter firmware update mode** (`parseEnterDfu`) | never sent; `eposctl raw` refuses it |
-| 9 | `06, 09` + 10 zero bytes | no parser; the 10-byte argument suggests a pairing/connect action | not sent |
-| 10 | `06, 13` | no parser; may be an action | not sent |
+| 9 | `06, 09` + 10 zero bytes | start pairing (`enablePairing`) | not sent |
+| 10 | `06, 13` | **erase pairings** (`clearPairing`) | never sent; `eposctl raw` refuses it |
 | 12 | `06, 27` | Bluetooth name (`parseDeviceBtName`) | |
 | 14 | `12, 03` | battery percent (`GetBatPercentage` reads offsets 0x11–0x12) | verified by eposctl |
 | 16 | `0A, 0C` | get sidetone (`GetSideToneGain` reads offset 0x11) | verified by eposctl |
@@ -276,9 +282,9 @@ Recovered with Ghidra 12.1.4 from `EPOSGamingSuiteService` 1.12.2
 | 23 | `0A, 17` | get latency level (`GetLatencyLevel` reads offset 0x13, signed) | unsupported on H3PRO (kind `0x2004` reply) |
 | 24 | `06, 32` + value | remote device info (`GetRemoteDeviceInfo`); the value is probably an index, so a query rather than a setter (inferred) | |
 | 25 | `06, 11` | number of link keys, i.e. paired devices (`GetNbrLinkKeys`) | |
-| 26 | `01, 1F` + value | setter; its reply is parsed like 27 (byte at offset 0x11) | not tried |
-| 27 | `01, 20` | getter for 26 (byte at offset 0x11), meaning unknown | answered on connect (`1`) |
-| 28 | `06, 1C` | reply is not parsed for a value (case 28 yields the string "0"); may be an action | not sent |
+| 26 | `01, 1F` + value | set auto power-off (`SetAutoPowerOffTimerStatus`), 1 on / 0 off; its reply is parsed like 27 (byte at offset 0x11), so eposctl reads the setting back instead of trusting it | in eposctl, not yet tried on a headset |
+| 27 | `01, 20` | get auto power-off (`GetAutoPowerOffTimerStatus`, byte at offset 0x11) | answered on connect (`1`) |
+| 28 | `06, 1C` | cancel pairing (`cancelPairing`); the reply is not parsed for a value | not sent |
 
 **Noise reduction in the official UI** (`EPOSGamingSuite.exe`,
 `MicrophoneViewModel.<NoiseCancellation_PreviewMouseLeftButtonUp>b__0`): a slider
@@ -291,9 +297,11 @@ APO's `mic_nr_enabled` had no measurable effect.
 
 **Auto sleep in the official UI** (`UCPlaybackDevice.<Lblautosleep_PreviewMouseLeftButtonUp>b__35_0`):
 an on/off toggle that sends request type 7 with `1` (on) or `0` (off); the UI
-hides it unless the service reports a status of 0 or 1. On the wire that is
-`DeviceAutoSleepLevel` below. eposctl does not send it yet: there is no getter, so
-the current value could not be put back.
+hides it unless the service reports a status of 0 or 1. What goes over the wire
+depends on the device: for product IDs `0101`, `0303` (the H3PRO dongle) and `0107`
+the service uses opcodes 26 and 27 above (dispatchers @ `0x4b5ba0` and `0x4b5c20`);
+other models get `DeviceAutoSleepLevel` below. The H3PRO manual gives the timer as
+30 minutes without audio.
 
 The meaning of opcodes 18/19/22/23 comes from the response parser: the
 service's response dispatcher switches on the internal opcode (jump table at
@@ -309,10 +317,10 @@ The other parser names (`parseBDAddr`, `parsesubDevicesConnected`,
 (`parseDatagram` @ `0x4c8330`): cases 0–4, 6, 7, 12, 14, 16, 17–19, 20, 22–23,
 24, 25, 26–27 call a parser; cases 5, 8–11, 13, 15 and 21 fall to "Opcode not
 supported". `eposctl raw --probe` sends only the getter-style requests;
-`eposctl raw` refuses opcode 7 and needs `--write` for values and for the
+`eposctl raw` refuses opcodes 7 and 10 and needs `--write` for values and for the
 requests without a parser.
 
-**Auto sleep** does not use the opcode table. `CCapricornDatagram::DeviceAutoSleepLevel`
+**Auto sleep on other models** does not use the opcode table. `CCapricornDatagram::DeviceAutoSleepLevel`
 (`0x4CF820`, slot 3 of the vtable at `0x828DB0`) builds its own 8-byte body and
 sends it through `EncodeDatagram`:
 
@@ -321,8 +329,7 @@ sends it through `EncodeDatagram`:
 ```
 
 It returns a u16 status from the response. What `level` means (minutes, an
-index, or on/off) is unknown, and it is not known whether the H3PRO supports
-it. Not tried by eposctl.
+index, or on/off) is unknown. The H3PRO uses opcode 26 instead. Not tried by eposctl.
 
 Sidetone values: the official UI sent `0xFF` at its slider minimum, `0x00` at
 its maximum and `0x8B` in the middle. eposctl's writes of 0, 255 and 139 were

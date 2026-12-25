@@ -99,6 +99,10 @@ pub struct Strings {
 
     pub mic_eq: &'static str,
     pub mic_eq_hint: &'static str,
+    pub mic_warm: &'static str,
+    pub mic_warm_tip: &'static str,
+    pub mic_clear: &'static str,
+    pub mic_clear_tip: &'static str,
     pub input_level: &'static str,
     pub mic_volume: &'static str,
     pub mic_missing: &'static str,
@@ -153,6 +157,8 @@ pub struct Strings {
     pub apo_channel: &'static str,
     pub apo_missing_short: &'static str,
     pub refresh: &'static str,
+    pub auto_power_off: &'static str,
+    pub auto_power_off_desc: &'static str,
     pub unknown: &'static str,
 
     pub language: &'static str,
@@ -360,6 +366,10 @@ static ZH: Strings = Strings {
 
     mic_eq: "麦克风均衡器",
     mic_eq_hint: "灰色柱是麦克风的实时频谱。拖动节点调节，双击归零，方向键微调",
+    mic_warm: "温暖",
+    mic_warm_tip: "官方软件的人声预设：声音更厚实",
+    mic_clear: "清晰",
+    mic_clear_tip: "官方软件的人声预设：减少低频，更容易听清",
     input_level: "输入电平",
     mic_volume: "麦克风输入音量",
     mic_missing: "未找到 EPOS 麦克风",
@@ -414,6 +424,8 @@ static ZH: Strings = Strings {
     apo_channel: "音效驱动",
     apo_missing_short: "未找到",
     refresh: "刷新",
+    auto_power_off: "自动关机",
+    auto_power_off_desc: "一段时间没有声音时，耳机自动关机省电",
     unknown: "—",
 
     language: "语言",
@@ -611,6 +623,10 @@ static EN: Strings = Strings {
 
     mic_eq: "Microphone equalizer",
     mic_eq_hint: "Grey bars show the live microphone spectrum. Drag a point to adjust, double-click to zero, arrow keys to fine-tune",
+    mic_warm: "Warm",
+    mic_warm_tip: "Voice preset from the official app: a fuller voice",
+    mic_clear: "Clear",
+    mic_clear_tip: "Voice preset from the official app: less bass, easier to understand",
     input_level: "Input level",
     mic_volume: "Microphone input volume",
     mic_missing: "No EPOS microphone found",
@@ -665,6 +681,8 @@ static EN: Strings = Strings {
     apo_channel: "Audio driver",
     apo_missing_short: "Not found",
     refresh: "Refresh",
+    auto_power_off: "Auto power-off",
+    auto_power_off_desc: "The headset switches itself off after a while without audio",
     unknown: "—",
 
     language: "Language",

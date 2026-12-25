@@ -5,6 +5,7 @@ use std::time::{Duration, Instant};
 
 use eframe::egui::{RichText, Ui};
 use eposctl::apo::layout::BANDS;
+use eposctl::presets;
 
 use super::super::{App, EqTarget};
 use crate::mic_calibration::{Result as GainResult, SECONDS, Status as GainStatus};
@@ -218,16 +219,25 @@ impl App {
 
     fn mic_eq(&mut self, ui: &mut Ui) {
         let s = self.s();
+        let mut g = self.editor.settings().map(eposctl::apo::Settings::mic_eq).unwrap_or_default();
         widgets::heading_row(ui, s.mic_eq, |ui| {
             if widgets::ghost(ui, s.reset).clicked() {
-                self.apply(|st| st.set_mic_eq(&[0.0; BANDS]));
+                g = [0.0; BANDS];
+                self.apply(|st| st.set_mic_eq(&g));
             }
             if widgets::ghost(ui, s.import).on_hover_text(s.eq_import_tip).clicked() {
                 self.import_eq(EqTarget::Mic);
             }
+            // Laid out from the right.
+            for (name, label, tip) in [("clear", s.mic_clear, s.mic_clear_tip), ("warm", s.mic_warm, s.mic_warm_tip)] {
+                let Some(p) = presets::find_mic(name) else { continue };
+                if widgets::ghost_toggle(ui, label, true, g == p.eq).on_hover_text(tip).clicked() {
+                    g = p.eq;
+                    self.apply(|st| st.set_mic_eq(&p.eq));
+                }
+            }
         });
         ui.add_space(6.0);
-        let mut g = self.editor.settings().map(eposctl::apo::Settings::mic_eq).unwrap_or_default();
         let bands = self.meters.bands;
         let levels = self.editor.is_metering().then_some(&bands[..]);
         if eq::editor(ui, "mic", &mut g, 200.0, levels) {

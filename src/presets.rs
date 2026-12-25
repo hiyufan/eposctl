@@ -94,6 +94,25 @@ pub const GAMES: &[Preset] = &[
     },
 ];
 
+/// A microphone EQ curve.
+#[derive(Debug)]
+pub struct MicPreset {
+    pub name: &'static str,
+    pub eq: [f32; BANDS],
+}
+
+/// The official app's Voice Enhancer curves (its sliders -127..127 are
+/// -6..6 dB). "warm" is also what it wrote together with ESPORT.
+pub const MIC: &[MicPreset] = &[
+    MicPreset { name: "flat", eq: [0.0; BANDS] },
+    MicPreset { name: "warm", eq: [6.0, 6.0, 4.02, -0.52, -3.02, -2.31, 1.04, -3.02, 0.0] },
+    MicPreset { name: "clear", eq: [-6.0, -6.0, -3.02, 0.0, 0.0, 1.04, 2.03, 0.0, 0.0] },
+];
+
+pub fn find_mic(name: &str) -> Option<&'static MicPreset> {
+    MIC.iter().find(|p| p.name.eq_ignore_ascii_case(name))
+}
+
 /// Factory presets, then game presets.
 pub fn all() -> impl Iterator<Item = &'static Preset> {
     FACTORY.iter().chain(GAMES)
@@ -116,6 +135,19 @@ mod tests {
             assert!(p.speaker_eq.iter().all(|g| (EQ_MIN_DB..=EQ_MAX_DB).contains(g)), "{}", p.name);
         }
         assert!(find("Delta-Force").is_some());
+    }
+
+    #[test]
+    fn mic_presets_match_the_official_sliders() {
+        let sliders: [(&str, [f32; BANDS]); 2] = [
+            ("warm", [127.0, 127.0, 85.0, -11.0, -64.0, -49.0, 22.0, -64.0, 0.0]),
+            ("clear", [-127.0, -127.0, -64.0, 0.0, 0.0, 22.0, 43.0, 0.0, 0.0]),
+        ];
+        for (name, raw) in sliders {
+            for (db, slider) in find_mic(name).unwrap().eq.iter().zip(raw) {
+                assert!((db - slider * 6.0 / 127.0).abs() < 0.01, "{name}: {db} for {slider}");
+            }
+        }
     }
 
     #[test]

@@ -44,6 +44,11 @@ pub enum Cmd {
         #[arg(num_args = BANDS, required = true)]
         gains: Vec<f32>,
     },
+    /// Set the microphone EQ to one of the official app's voice presets, or flat
+    MicPreset {
+        #[arg(value_parser = mic_preset_names())]
+        name: String,
+    },
     /// Load an Equalizer APO / AutoEQ file (ParametricEQ.txt, GraphicEQ.txt or a CSV)
     /// into the 9 EQ bands
     EqImport {
@@ -80,6 +85,8 @@ pub enum Cmd {
         #[arg(value_parser = clap::value_parser!(u16).range(0..=2))]
         level: Option<u16>,
     },
+    /// Show or switch auto power-off after a while without audio (H3PRO)
+    AutoOff { state: Option<OnOff> },
     /// Print a read-only device report to attach to a GitHub issue (no serial number)
     Report {
         /// Seconds to listen to headset traffic
@@ -147,6 +154,10 @@ pub enum OnOff {
 
 fn preset_names() -> clap::builder::PossibleValuesParser {
     presets::all().map(|p| p.name).collect::<Vec<_>>().into()
+}
+
+fn mic_preset_names() -> clap::builder::PossibleValuesParser {
+    presets::MIC.iter().map(|p| p.name).collect::<Vec<_>>().into()
 }
 
 fn parse_hex(s: &str) -> Result<u16, String> {

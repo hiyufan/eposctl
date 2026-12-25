@@ -20,6 +20,7 @@ fn run(cli: Cli) -> io::Result<()> {
         Cmd::Preset { name } => dsp::preset(dev, &name),
         Cmd::Eq { gains } => dsp::modify(dev, |s| s.set_speaker_eq(&dsp::bands(&gains))),
         Cmd::MicEq { gains } => dsp::modify(dev, |s| s.set_mic_eq(&dsp::bands(&gains))),
+        Cmd::MicPreset { name } => dsp::mic_preset(dev, &name),
         Cmd::EqImport { file, mic, dry_run } => dsp::eq_import(dev, &file, mic, dry_run),
         Cmd::Reverb { percent } => dsp::modify(dev, |s| s.set_reverb(percent / 100.0)),
         Cmd::Gate { percent } => dsp::modify(dev, |s| s.set_noise_gate(percent / 100.0)),
@@ -30,6 +31,7 @@ fn run(cli: Cli) -> io::Result<()> {
         Cmd::Info => headset::info(),
         Cmd::Sidetone { level } => headset::sidetone(level),
         Cmd::NoiseReduction { level } => headset::noise_reduction(level),
+        Cmd::AutoOff { state } => headset::auto_power_off(state.map(args::OnOff::is_on)),
 
         // Windows audio devices, and the official software next to eposctl.
         Cmd::Audio { cmd } => audio::run(cmd),

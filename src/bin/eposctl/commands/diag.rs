@@ -72,19 +72,22 @@ const PROBE: &[(u16, u16, &str)] = &[
     (0x0A, 0x17, "latency level"),
     (0x01, 0x14, "PID number"),
     (0x01, 0x09, "sub-devices connected"),
-    (0x01, 0x20, "unknown; read side of 01/1F"),
+    (0x01, 0x20, "auto power-off"),
     (0x06, 0x14, "Bluetooth address"),
     (0x06, 0x11, "number of link keys"),
     (0x06, 0x27, "Bluetooth name"),
 ];
 
-/// Never sent: puts the headset into firmware update mode (`parseEnterDfu`).
-const FORBIDDEN: &[(u16, u16)] = &[(0x01, 0x06)];
+/// Never sent, with what each would do (`parseEnterDfu`, `clearPairing`).
+const FORBIDDEN: &[((u16, u16), &str)] = &[
+    ((0x01, 0x06), "refusing to send this request: it puts the headset into firmware update mode"),
+    ((0x06, 0x13), "refusing to send this request: it erases the headset's pairings"),
+];
 
 /// Requests the official service sends without parsing a value from the reply,
 /// or that touch firmware update or pairing: they may be actions, so they need
 /// `--write` like setters do.
-const ACTIONS: &[(u16, u16)] = &[(0x01, 0x0A), (0x01, 0x0D), (0x06, 0x09), (0x06, 0x13), (0x06, 0x1C), (0x08, 0xF0)];
+const ACTIONS: &[(u16, u16)] = &[(0x01, 0x0A), (0x01, 0x0D), (0x06, 0x09), (0x06, 0x1C), (0x08, 0xF0)];
 
 /// One request to send: group, command, appended values and a note to print.
 struct Request {
@@ -113,10 +116,9 @@ pub fn raw(req: Option<(u16, u16)>, values: Vec<u16>, write: bool, listen: u64) 
 
 /// Refuse requests that could change the headset unless `--write` was given.
 fn check_allowed(req: Option<(u16, u16)>, has_values: bool, write: bool) -> io::Result<()> {
+    let forbidden = FORBIDDEN.iter().find(|(r, _)| Some(*r) == req).map(|&(_, why)| why);
     let refusal = match req {
-        Some(r) if FORBIDDEN.contains(&r) => {
-            Some("refusing to send this request: it puts the headset into firmware update mode")
-        }
+        _ if forbidden.is_some() => forbidden,
         Some(r) if ACTIONS.contains(&r) && !write => {
             Some("this request may perform an action (firmware update or pairing related); add --write to send it")
         }
@@ -144,4 +146,26 @@ fn send(h: &Headset, r: Request, window: Duration) -> io::Result<()> {
         println!("{mark} kind={:#06x} node={} {}", f.kind, f.node, report::describe(&f));
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn dangerous_requests_are_refused_even_with_write() {
+        for r in [(0x01, 0x06), (0x06, 0x13)] {
+            assert!(check_allowed(Some(r), false, true).is_err());
+            assert!(check_allowed(Some(r), true, true).is_err());
+        }
+    }
+
+    #[test]
+    fn setters_and_actions_need_write() {
+        assert!(check_allowed(Some((0x01, 0x1F)), true, false).is_err());
+        assert!(check_allowed(Some((0x01, 0x1F)), true, true).is_ok());
+        assert!(check_allowed(Some((0x06, 0x09)), false, false).is_err());
+        assert!(check_allowed(Some((0x01, 0x20)), false, false).is_ok());
+        assert!(check_allowed(None, false, false).is_ok());
+    }
 }

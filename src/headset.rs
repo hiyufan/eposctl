@@ -25,6 +25,8 @@ pub mod cmd {
     pub const SIDETONE_SET: (u16, u16) = (0x0A, 0x0B); // opcode 17, setter
     pub const NOISE_REDUCTION_SET: (u16, u16) = (0x0A, 0x11); // opcode 18, setter
     pub const NOISE_REDUCTION_GET: (u16, u16) = (0x0A, 0x12); // opcode 19 (GetNoiseReductionLevel)
+    pub const AUTO_POWER_OFF_SET: (u16, u16) = (0x01, 0x1F); // opcode 26 (SetAutoPowerOffTimerStatus)
+    pub const AUTO_POWER_OFF_GET: (u16, u16) = (0x01, 0x20); // opcode 27 (GetAutoPowerOffTimerStatus)
 }
 
 pub struct Headset {
@@ -183,6 +185,37 @@ impl Headset {
         }
         let f = self.request(cmd::NOISE_REDUCTION_SET, Some(level), Duration::from_millis(1500))?;
         Ok(f.words().get(2).copied().unwrap_or(0xFFFF))
+    }
+
+    /// Whether the headset switches itself off after a while without audio.
+    /// H3PRO only: the official service uses another command for most models.
+    pub fn auto_power_off(&self) -> io::Result<bool> {
+        self.require_h3pro()?;
+        match self.value(cmd::AUTO_POWER_OFF_GET)? {
+            0 => Ok(false),
+            1 => Ok(true),
+            v => Err(io::Error::other(format!("unknown auto power-off status {v}"))),
+        }
+    }
+
+    /// Switch auto power-off, then read it back: whether the reply to the
+    /// setter carries a status or the new value is not known.
+    pub fn set_auto_power_off(&self, on: bool) -> io::Result<()> {
+        self.require_h3pro()?;
+        self.request(cmd::AUTO_POWER_OFF_SET, Some(on.into()), Duration::from_millis(1500))?;
+        if self.auto_power_off()? == on {
+            Ok(())
+        } else {
+            Err(io::Error::other("the headset did not take the auto power-off setting"))
+        }
+    }
+
+    fn require_h3pro(&self) -> io::Result<()> {
+        if self.pid() == H3PRO_DONGLE_PID {
+            Ok(())
+        } else {
+            Err(io::Error::new(io::ErrorKind::Unsupported, "auto power-off is only known for the H3PRO"))
+        }
     }
 
     /// Set sidetone. Returns the status word of the acknowledgement (0 = success, inferred).

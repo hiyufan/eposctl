@@ -26,6 +26,8 @@ pub struct DevState {
     pub sidetone: Option<u16>,
     /// Microphone noise reduction in the headset, 0..=2; `None` if unsupported.
     pub noise_reduction: Option<u16>,
+    /// The headset switches itself off when idle; `None` if unsupported.
+    pub auto_power_off: Option<bool>,
     pub anc: Option<bool>,
     pub smart_button_presses: u8,
 }
@@ -33,6 +35,7 @@ pub struct DevState {
 pub enum Cmd {
     SetSidetone(u16),
     SetNoiseReduction(u16),
+    SetAutoPowerOff(bool),
     Refresh,
 }
 
@@ -106,6 +109,7 @@ impl<W: Fn()> Ctx<W> {
 struct Pending {
     sidetone: Option<u16>,
     noise_reduction: Option<u16>,
+    auto_power_off: Option<bool>,
     refresh: bool,
 }
 
@@ -116,6 +120,7 @@ fn drain(rx: &Receiver<Cmd>) -> Option<Pending> {
         match rx.try_recv() {
             Ok(Cmd::SetSidetone(v)) => p.sidetone = Some(v),
             Ok(Cmd::SetNoiseReduction(v)) => p.noise_reduction = Some(v),
+            Ok(Cmd::SetAutoPowerOff(on)) => p.auto_power_off = Some(on),
             Ok(Cmd::Refresh) => p.refresh = true,
             Err(TryRecvError::Empty) => return Some(p),
             Err(TryRecvError::Disconnected) => return None,
@@ -142,6 +147,7 @@ fn query_all(h: &Headset, ctx: &Ctx<impl Fn()>) -> io::Result<()> {
     let sidetone = h.sidetone().ok();
     // The official app treats -1 as "no noise reduction in this headset".
     let noise_reduction = h.noise_reduction().ok().filter(|&l| l <= 2);
+    let auto_power_off = h.auto_power_off().ok();
     ctx.update(|s| {
         s.linked = Some(true);
         s.product = Some(product);
@@ -150,6 +156,7 @@ fn query_all(h: &Headset, ctx: &Ctx<impl Fn()>) -> io::Result<()> {
         s.battery = battery;
         s.sidetone = sidetone;
         s.noise_reduction = noise_reduction;
+        s.auto_power_off = auto_power_off;
     });
     Ok(())
 }
@@ -225,6 +232,11 @@ fn execute(h: &Headset, ctx: &Ctx<impl Fn()>, p: &Pending) -> io::Result<()> {
         // Read back: the headset keeps this setting.
         let got = h.noise_reduction().ok();
         ctx.update(|s| s.noise_reduction = got);
+    }
+    if let Some(on) = p.auto_power_off
+        && h.set_auto_power_off(on).is_ok()
+    {
+        ctx.update(|s| s.auto_power_off = Some(on));
     }
     if p.refresh {
         query_all(h, ctx)?;
