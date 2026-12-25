@@ -12,6 +12,7 @@ use std::io::{self, Write as _};
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
+use eposctl::audio::Endpoint;
 use eposctl::win::wide;
 use windows_sys::Win32::Foundation::{WAIT_ABANDONED, WAIT_OBJECT_0};
 use windows_sys::Win32::System::Memory::{FILE_MAP_READ, FILE_MAP_WRITE, MapViewOfFile, OpenFileMappingW};
@@ -161,7 +162,8 @@ fn db(x: f32) -> f32 {
 
 const LEAD_IN: Duration = Duration::from_millis(1800);
 
-fn measure(b: &Block, mic: &str, steps: &[Step]) -> Result<Vec<Row>, Error> {
+/// Run the steps, saving after each one so that a partial run still counts.
+fn measure(b: &Block, mic: &Endpoint, steps: &[Step]) -> Result<(), Error> {
     let mut rows = Vec::new();
     for (i, s) in steps.iter().enumerate() {
         apply(b, s)?;
@@ -224,6 +226,25 @@ fn csv(steps: &[Step], rows: &[Row]) -> String {
     s
 }
 
+unsafe extern "system" {
+    fn SetConsoleCtrlHandler(handler: unsafe extern "system" fn(u32) -> i32, add: i32) -> i32;
+}
+
+/// Closing the window or Ctrl+C: put the settings back before the process ends.
+unsafe extern "system" fn on_close(_event: u32) -> i32 {
+    if state_file().exists() {
+        let _ = Block::open().and_then(|b| restore(&b));
+    }
+    std::process::exit(1);
+}
+
+fn save(mic: &str, steps: &[Step], rows: &[Row]) -> io::Result<()> {
+    let dir = std::env::temp_dir();
+    let text = format!("mic {mic}\nblocks {}\n{}", rows.len(), summary(steps, rows));
+    std::fs::write(dir.join("eposctl-driverlab.txt"), text)?;
+    std::fs::write(dir.join("eposctl-driverlab.csv"), csv(steps, rows))
+}
+
 fn run() -> Result<(), Error> {
     let b = Block::open()?;
     if std::env::args().nth(1).as_deref() == Some("restore") {
@@ -244,14 +265,11 @@ fn run() -> Result<(), Error> {
     io::stdin().read_line(&mut String::new())?;
 
     let steps = steps();
-    let rows = measure(&b, &ep.id, &steps);
+    // SAFETY: the handler only uses its own handles.
+    unsafe { SetConsoleCtrlHandler(on_close, 1) };
+    let measured = measure(&b, &ep, &steps);
     let restored = restore(&b);
-    let rows = rows?;
-    let mut text = format!("mic {}\noriginal {before:08x?}\nrestored {restored:?}\nblocks {}\n", ep.name, rows.len());
-    text += &summary(&steps, &rows);
-    let dir = std::env::temp_dir();
-    std::fs::write(dir.join("eposctl-driverlab.txt"), text)?;
-    std::fs::write(dir.join("eposctl-driverlab.csv"), csv(&steps, &rows))?;
+    measured?;
     restored?;
     println!("\n测完了，设置已恢复。可以关掉这个窗口。");
     Ok(())
