@@ -1,6 +1,6 @@
 //! Settings page, in three tabs: general options and About, automation, data.
 
-use eframe::egui::{RichText, Ui};
+use eframe::egui::{ComboBox, RichText, Ui};
 
 use super::super::App;
 use super::per_app::preset_combo;
@@ -8,7 +8,7 @@ use crate::autostart;
 use crate::catalog;
 use crate::config::SmartButton;
 use crate::motion;
-use crate::strings::Lang;
+use crate::strings::{Lang, Strings};
 use crate::theme::{self, Appearance};
 use crate::updates::Found;
 use crate::widgets::{self, Segment};
@@ -32,6 +32,25 @@ impl SettingsTab {
             _ => Self::General,
         }
     }
+}
+
+/// A drop-down of what the smart button can do. True when the choice changed.
+fn action_combo(ui: &mut Ui, s: &Strings, id: &str, action: &mut SmartButton) -> bool {
+    let choices = [
+        (SmartButton::Off, s.smart_button_off),
+        (SmartButton::PlayPause, s.play_pause),
+        (SmartButton::ToggleMic, s.hk_mic),
+        (SmartButton::NextPreset, s.hk_next),
+        (SmartButton::ToggleSurround, s.hk_surround),
+    ];
+    let before = *action;
+    let text = choices.iter().find(|(a, _)| *a == before).map_or("", |(_, label)| label);
+    ComboBox::from_id_salt(id).selected_text(text).width(150.0).icon(widgets::chevrons).show_ui(ui, |ui| {
+        for (value, label) in choices {
+            ui.selectable_value(action, value, label);
+        }
+    });
+    *action != before
 }
 
 impl App {
@@ -167,15 +186,15 @@ impl App {
         let s = self.s();
         widgets::heading(ui, s.smart_button_title);
         widgets::desc(ui, s.smart_button_desc);
-        ui.add_space(8.0);
-        let choices = [
-            Segment::new(SmartButton::Off, s.smart_button_off),
-            Segment::new(SmartButton::NextPreset, s.hk_next),
-            Segment::new(SmartButton::ToggleSurround, s.hk_surround),
-            Segment::new(SmartButton::ToggleMic, s.hk_mic),
-        ];
-        if let Some(action) = widgets::segmented(ui, self.cfg.smart_button, &choices) {
-            self.cfg.smart_button = action;
+        ui.add_space(4.0);
+        let cfg = &mut self.cfg;
+        let rows =
+            [(s.smart_button_single, &mut cfg.smart_button), (s.smart_button_double, &mut cfg.smart_button_double)];
+        let mut dirty = false;
+        for (title, action) in rows {
+            dirty |= widgets::labeled_row(ui, title, |ui| action_combo(ui, s, title, action));
+        }
+        if dirty {
             self.mark_dirty();
         }
     }

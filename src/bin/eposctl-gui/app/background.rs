@@ -17,6 +17,7 @@ use crate::devswitch;
 use crate::hotkeys::{self, Action, Combo};
 use crate::media;
 use crate::notify;
+use crate::smart_button::Press;
 
 impl App {
     pub(super) fn tick(&mut self, ctx: &egui::Context) {
@@ -34,7 +35,7 @@ impl App {
         self.editor.sync(ctx.dragged_id().is_some());
         self.auto_switch(ctx);
         self.anc_switch();
-        self.smart_button_requests();
+        self.smart_button_requests(ctx);
         self.mic_mute.poll(Instant::now());
         self.headset_status();
         self.meter(ctx);
@@ -85,26 +86,39 @@ impl App {
         }
     }
 
-    fn smart_button_requests(&mut self) {
-        let count = std::mem::take(&mut self.dev.lock().unwrap().smart_button_presses);
+    fn smart_button_requests(&mut self, ctx: &egui::Context) {
+        let times = std::mem::take(&mut self.dev.lock().unwrap().smart_button_presses);
+        let double = self.cfg.smart_button_double != SmartButton::Off;
+        let now = Instant::now();
+        for press in self.smart_button.poll(&times, double, now) {
+            let action = match press {
+                Press::Single => self.cfg.smart_button,
+                Press::Double => self.cfg.smart_button_double,
+            };
+            self.smart_button_action(action);
+        }
+        if let Some(wait) = self.smart_button.wait(now) {
+            ctx.request_repaint_after(wait);
+        }
+    }
+
+    fn smart_button_action(&mut self, action: SmartButton) {
         let h3pro = DeviceId { vid: EPOS_VID, pid: H3PRO_DONGLE_PID };
-        let action = self.cfg.smart_button;
-        // Muting goes through Windows; the other actions need the headset's driver.
-        let ready = action == SmartButton::ToggleMic || self.editor.device() == Some(h3pro);
-        if count == 0 || action == SmartButton::Off || !ready {
+        // These go through Windows; the other actions need the headset's driver.
+        let windows = matches!(action, SmartButton::ToggleMic | SmartButton::PlayPause);
+        if action == SmartButton::Off || !(windows || self.editor.device() == Some(h3pro)) {
             return;
         }
         // The official app also acts on the press. Leave it in charge while running.
         if self.official.busy() || eposctl::suite::status().app_running {
             return;
         }
-        for _ in 0..count {
-            match action {
-                SmartButton::NextPreset => self.step_preset(1),
-                SmartButton::ToggleSurround => self.toggle_surround(),
-                SmartButton::ToggleMic => self.toggle_mic(),
-                SmartButton::Off => {}
-            }
+        match action {
+            SmartButton::Off => {}
+            SmartButton::NextPreset => self.step_preset(1),
+            SmartButton::ToggleSurround => self.toggle_surround(),
+            SmartButton::ToggleMic => self.toggle_mic(),
+            SmartButton::PlayPause => media::play_pause(),
         }
     }
 

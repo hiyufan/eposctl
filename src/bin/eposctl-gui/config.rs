@@ -351,6 +351,7 @@ pub enum SmartButton {
     NextPreset,
     ToggleSurround,
     ToggleMic,
+    PlayPause,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -379,6 +380,8 @@ pub struct Config {
     pub auto: AutoPresets,
     pub hotkeys: Hotkeys,
     pub smart_button: SmartButton,
+    /// For two quick presses. While set, a single press acts a moment later.
+    pub smart_button_double: SmartButton,
     pub anc_presets: AncPresets,
     pub device_switch: DeviceSwitch,
     pub chat_mix: ChatMix,
@@ -405,6 +408,7 @@ impl Default for Config {
             auto: AutoPresets::default(),
             hotkeys: Hotkeys::default(),
             smart_button: SmartButton::default(),
+            smart_button_double: SmartButton::default(),
             anc_presets: AncPresets::default(),
             device_switch: DeviceSwitch::default(),
             chat_mix: ChatMix::default(),

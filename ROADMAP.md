@@ -45,6 +45,7 @@ Plans, not promises. Items that need reverse engineering are marked **RE**.
 - [x] Lower the game while voice chat is talking
 - [x] Name and battery on screen when the headset connects; pause media when it is switched off
 - [x] A preset for noise cancelling on and one for off
+- [x] A second smart button action for a double press, and play / pause
 
 ## Research track (runs alongside the above)
 

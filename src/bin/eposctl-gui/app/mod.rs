@@ -25,6 +25,7 @@ use crate::meters::Meters;
 use crate::mic_mute::MicMute;
 use crate::mic_tools::MicTools;
 use crate::osd::Osd;
+use crate::smart_button;
 use crate::strings::{Strings, t};
 use crate::theme;
 use crate::tray::{self, Tray};
@@ -59,6 +60,7 @@ pub struct App {
     auto: AutoSwitch,
     devices: devswitch::Devices,
     follower: devswitch::Follower,
+    smart_button: smart_button::Presses,
     /// Position of the noise cancelling switch, as last acted on.
     anc: Option<bool>,
     /// The headset connected then; its card waits for the battery level.
@@ -139,6 +141,7 @@ impl App {
             auto: AutoSwitch::spawn(ctx.clone()),
             devices: devswitch::Devices::new(ctx.clone()),
             follower: devswitch::Follower::default(),
+            smart_button: smart_button::Presses::default(),
             anc: None,
             connected: None,
             battery: battery::Tracker::default(),
