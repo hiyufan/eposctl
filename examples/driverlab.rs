@@ -120,31 +120,16 @@ struct Step {
 
 const QUIET: &str = "安静，不要说话";
 const SPEAK: &str = "用平时的音量说话，随便说，中间停顿几次";
-const TYPE: &str = "不要说话，敲键盘";
 
+/// Short on purpose: about half a minute with the pauses.
 fn steps() -> Vec<Step> {
     let step = |id, prompt, secs| Step { id, prompt, secs, gate: None, nr: 0 };
-    let mut v = vec![
-        step("quiet1", QUIET, 6.0),
-        step("speak1", SPEAK, 9.0),
-        step("quiet2", QUIET, 6.0),
-        step("loud", "大声说话，像喊队友那样", 5.0),
-        step("soft", "小声说话", 6.0),
-    ];
-    for (id, a) in [("gate20", 0.2), ("gate40", 0.4), ("gate60", 0.6)] {
-        v.push(Step { gate: Some(a), ..step(id, "从小声慢慢说到大声，再慢慢变小声", 9.0) });
-    }
-    let ids = [
-        ["nr0-quiet", "nr0-type", "nr0-speak"],
-        ["nr1-quiet", "nr1-type", "nr1-speak"],
-        ["nr2-quiet", "nr2-type", "nr2-speak"],
-    ];
-    for (nr, ids) in (0u32..).zip(ids) {
-        for (id, (prompt, secs)) in ids.into_iter().zip([(QUIET, 4.0), (TYPE, 5.0), (SPEAK, 6.0)]) {
-            v.push(Step { nr, ..step(id, prompt, secs) });
-        }
-    }
-    v
+    vec![
+        step("quiet", QUIET, 4.0),
+        step("speak", SPEAK, 7.0),
+        Step { gate: Some(0.4), ..step("gate40", "再说一遍，从小声慢慢说到大声", 7.0) },
+        Step { nr: 1, ..step("nr1-quiet", QUIET, 4.0) },
+    ]
 }
 
 fn apply(b: &Block, s: &Step) -> Result<(), Error> {
@@ -253,7 +238,7 @@ fn run() -> Result<(), Error> {
     let before = b.words();
     std::fs::write(state_file(), before.map(|w| format!("{w:08x}")).join(" "))?;
     println!("eposctl 驱动测试。戴好耳机，把麦克风杆放下。");
-    println!("只记录音量数值，不保存录音。约 2 分钟，结束后自动恢复设置。");
+    println!("只记录音量数值，不保存录音。约半分钟，共 4 步，结束后自动恢复设置。");
     println!("\n准备好后按回车开始……");
     io::stdout().flush()?;
     io::stdin().read_line(&mut String::new())?;
