@@ -6,8 +6,8 @@
 
 **EPOS Gaming Suite 停服了，你的耳机还能接着用。**
 
-开源、免安装的 EPOS Gaming Suite 替代品（Windows）：均衡器、预设、7.1 环绕声、
-麦克风、电量……一个 exe 全搞定。
+开源的 EPOS Gaming Suite 替代品（Windows）：均衡器、预设、7.1 环绕声、
+麦克风、电量……一个软件全搞定。
 
 [![Release](https://img.shields.io/github/v/release/hiyufan/eposctl?color=2bd4bd&label=版本)](https://github.com/hiyufan/eposctl/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/hiyufan/eposctl/total?color=2bd4bd&label=下载)](https://github.com/hiyufan/eposctl/releases)
@@ -19,7 +19,7 @@
 
 <a href="https://github.com/hiyufan/eposctl/releases/latest/download/eposctl-setup.exe"><img src="https://img.shields.io/badge/下载-安装程序-2bd4bd?style=for-the-badge&logo=windows&logoColor=white" height="44" alt="下载安装程序"></a>
 
-<sub>Windows 10/11 64 位，不需要管理员权限。不想安装？用<a href="https://github.com/hiyufan/eposctl/releases/latest/download/eposctl-gui.exe">免安装版 eposctl-gui.exe</a>。已在 EPOS H3PRO Hybrid 上测试。</sub>
+<sub>Windows 10/11 64 位，不需要管理员权限。已在 EPOS H3PRO Hybrid 上测试。</sub>
 
 <br>
 
@@ -37,7 +37,7 @@ EPOS（原森海塞尔游戏耳机）已经退出游戏耳机业务，Gaming Sui
 但耳机的均衡器、环绕声、麦克风处理其实都是电脑上的 EPOS 音效驱动在做，这个驱动现在还能用。
 eposctl 直接和驱动通信，不用官方软件、也不用它的后台服务，原来的设置全都能调。
 
-- **一个 exe**：不用安装，不想用了直接删掉。
+- **小巧干净**：安装包约 5 MB，不需要管理员权限，卸载时会清理干净。
 - **音色不变**：出厂预设和官方曲线完全一致。
 - **比原版多**：游戏预设、按程序自动切预设、全局快捷键、软件 ChatMix、AutoEQ 导入。
 - **开源**：MIT 许可，用 Rust 编写。
@@ -58,15 +58,14 @@ eposctl 直接和驱动通信，不用官方软件、也不用它的后台服务
 
 <table>
   <tr>
-    <td><img src="docs/images/zh-mic.png" alt="麦克风页：噪声门、侧音、麦克风均衡器"></td>
+    <td><img src="docs/images/zh-dark.png" alt="深色模式下的音效页"></td>
     <td><img src="docs/images/zh-settings.png" alt="设置页"></td>
   </tr>
 </table>
 
 ## 快速开始
 
-1. **下载并运行** [`eposctl-setup.exe`](https://github.com/hiyufan/eposctl/releases/latest/download/eposctl-setup.exe)
-   （或者免安装版 [`eposctl-gui.exe`](https://github.com/hiyufan/eposctl/releases/latest/download/eposctl-gui.exe)）。
+1. **下载并运行** [`eposctl-setup.exe`](https://github.com/hiyufan/eposctl/releases/latest/download/eposctl-setup.exe)。
 2. **EPOS 音效驱动**（`EPOS APO`）负责均衡器、环绕声、混响和噪声门。它是 Gaming Suite 安装包一起装上的，
    以前装过 Gaming Suite 就有。Gaming Suite 软件可以不开，但不要卸载，否则驱动会一起被删掉。EPOS 已不再提供下载，所以缺少驱动时，eposctl 安装程序可以下载
    [Gaming Suite 官方安装包](https://github.com/hiyufan/eposctl/releases/tag/epos-gaming-suite-1.12.2)（EPOS 签名、未经修改，按其许可协议转存在这里）并运行它；
@@ -75,10 +74,10 @@ eposctl 直接和驱动通信，不用官方软件、也不用它的后台服务
 3. **启动 eposctl**，插好接收器，打开耳机。
 
 > [!TIP]
-> 因为 exe 没有代码签名，Windows 可能会提示“Windows 已保护你的电脑”。
+> 因为安装程序没有代码签名，Windows 可能会提示“Windows 已保护你的电脑”。
 > 点 **更多信息**，再点 **仍要运行** 即可。每个版本都由
 > [GitHub Actions](https://github.com/hiyufan/eposctl/actions/workflows/release.yml)
-> 从本仓库源码自动构建，发布页附有每个文件的 SHA-256。
+> 从本仓库源码自动构建，发布页列有安装程序的 SHA-256。
 
 ## 支持的耳机
 
@@ -186,7 +185,7 @@ eposctl audio default mic --input
 eposctl audio sessions           # 默认设备上正在播放的程序及音量
 ```
 
-每个版本都附带 `eposctl.exe`。在 Git Bash 里路径要用正斜杠（`D:/tools/eposctl.exe`）。
+`eposctl.exe` 会一起装到 `%LOCALAPPDATA%\Programs\eposctl`（默认安装位置）。在 Git Bash 里路径要用正斜杠（`D:/tools/eposctl.exe`）。
 
 关于侧音：测试用的 H3PRO 上，无论用官方软件还是 eposctl，任何档位都听不到侧音，
 但耳机能接收并返回这个值。欢迎其他用户反馈。
