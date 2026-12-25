@@ -15,7 +15,10 @@ use crate::config::DeviceSwitch;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Event {
-    Off,
+    /// `was_on`: seen on before, so it was really switched off just now.
+    Off {
+        was_on: bool,
+    },
     On,
 }
 
@@ -35,7 +38,7 @@ impl Follower {
             return None;
         }
         match (prev, linked) {
-            (_, Some(false)) => Some(Event::Off),
+            (_, Some(false)) => Some(Event::Off { was_on: prev == Some(true) }),
             (Some(false), Some(true)) => Some(Event::On),
             _ => None,
         }
@@ -45,15 +48,14 @@ impl Follower {
 /// Act on a headset power change. For each direction with a chosen device:
 /// - off: if the default is an EPOS device, switch to the chosen one;
 /// - on: if the default is still the chosen one, switch back to the EPOS device.
+///
+/// Blocks; call it off the UI thread.
 pub fn apply(event: Event, cfg: &DeviceSwitch) {
-    let cfg = cfg.clone();
-    std::thread::spawn(move || {
-        for (flow, target) in [(Flow::Output, cfg.output), (Flow::Input, cfg.input)] {
-            if let Some(target) = target {
-                switch(flow, event, &target);
-            }
+    for (flow, target) in [(Flow::Output, &cfg.output), (Flow::Input, &cfg.input)] {
+        if let Some(target) = target {
+            switch(flow, event, target);
         }
-    });
+    }
 }
 
 fn switch(flow: Flow, event: Event, target: &str) {
@@ -61,7 +63,7 @@ fn switch(flow: Flow, event: Event, target: &str) {
     let headset = all.iter().find(|e| audio::is_epos(&e.name));
     let current_is_headset = all.iter().any(|e| e.id == current && audio::is_epos(&e.name));
     let to = match event {
-        Event::Off if current_is_headset && all.iter().any(|e| e.id == target) => target,
+        Event::Off { .. } if current_is_headset && all.iter().any(|e| e.id == target) => target,
         Event::On if current == target => match headset {
             Some(h) => h.id.as_str(),
             None => return,
@@ -128,6 +130,9 @@ mod tests {
             .into_iter()
             .map(|l| f.observe(l))
             .collect();
-        assert_eq!(seen, [None, None, None, Some(Event::Off), None, Some(Event::On)]);
+        assert_eq!(seen, [None, None, None, Some(Event::Off { was_on: true }), None, Some(Event::On)]);
+
+        // Off when first seen: nothing was switched off just now.
+        assert_eq!(Follower::default().observe(Some(false)), Some(Event::Off { was_on: false }));
     }
 }

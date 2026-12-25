@@ -26,16 +26,23 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 
 const FADE_IN: Duration = Duration::from_millis(140);
 const HOLD: Duration = Duration::from_millis(1300);
+/// For the card, which has more to read.
+const CARD_HOLD: Duration = Duration::from_millis(2800);
 const FADE_OUT: Duration = Duration::from_millis(260);
 const FRAME: Duration = Duration::from_millis(15);
 
 // Sizes in logical pixels.
 const HEIGHT: f32 = 52.0;
+const CARD_HEIGHT: f32 = 76.0;
 const PAD: f32 = 20.0;
 const ICON: f32 = 22.0;
+/// The card's battery ring around the icon.
+const RING: f32 = 46.0;
+const RING_WIDTH: f32 = 3.5;
 const GAP: f32 = 11.0;
 const MAX_TEXT: f32 = 420.0;
 const FONT: f32 = 17.0;
+const DETAIL_FONT: f32 = 14.0;
 /// Distance from the bottom of the area above the taskbar.
 const BOTTOM: f32 = 72.0;
 
@@ -43,17 +50,34 @@ type Rgba = [f32; 4];
 const FILL: Rgba = [0.11, 0.11, 0.12, 0.94];
 const WHITE: Rgba = [1.0, 1.0, 1.0, 1.0];
 const RED: Rgba = [1.0, 0.27, 0.23, 1.0];
+const YELLOW: Rgba = [1.0, 0.84, 0.04, 1.0];
+const GREEN: Rgba = [0.19, 0.82, 0.35, 1.0];
+const TRACK: Rgba = [1.0, 1.0, 1.0, 0.16];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Glyph {
     Mic,
     MicOff,
     Sound,
+    Headset,
 }
 
 struct Hint {
     glyph: Glyph,
     text: String,
+    card: Option<Card>,
+}
+
+/// The second line and battery ring of the larger form.
+struct Card {
+    detail: String,
+    battery: Option<u8>,
+}
+
+impl Hint {
+    fn hold(&self) -> Duration {
+        if self.card.is_some() { CARD_HOLD } else { HOLD }
+    }
 }
 
 pub struct Osd(Sender<Hint>);
@@ -67,7 +91,14 @@ impl Osd {
 
     /// Show a hint, replacing the one on screen.
     pub fn show(&self, glyph: Glyph, text: impl Into<String>) {
-        let _ = self.0.send(Hint { glyph, text: text.into() });
+        let _ = self.0.send(Hint { glyph, text: text.into(), card: None });
+    }
+
+    /// The larger form for a headset that just connected: its name, a line about
+    /// it, and its battery as a ring around the icon.
+    pub fn show_headset(&self, name: &str, detail: String, battery: Option<u8>) {
+        let card = Some(Card { detail, battery });
+        let _ = self.0.send(Hint { glyph: Glyph::Headset, text: name.to_owned(), card });
     }
 }
 
@@ -90,8 +121,9 @@ fn present(rx: &Receiver<Hint>, hint: &Hint, class: &[u16]) {
     let Some(mut pill) = Pill::new(hint, class) else { return };
     let fade = crate::window::animations_enabled();
     let mut start = Instant::now();
+    let mut hold = hint.hold();
     let mut shown = None;
-    while let Some(alpha) = opacity(start.elapsed(), fade) {
+    while let Some(alpha) = opacity(start.elapsed(), hold, fade) {
         if shown != Some(alpha) {
             pill.draw(alpha);
             shown = Some(alpha);
@@ -103,6 +135,7 @@ fn present(rx: &Receiver<Hint>, hint: &Hint, class: &[u16]) {
                 p.draw(255); // before the old one goes, so nothing flickers
                 pill = p;
                 shown = Some(255);
+                hold = next.hold();
                 start = Instant::now().checked_sub(FADE_IN).unwrap_or_else(Instant::now);
             }
             Err(RecvTimeoutError::Timeout) => {}
@@ -112,8 +145,8 @@ fn present(rx: &Receiver<Hint>, hint: &Hint, class: &[u16]) {
 }
 
 /// Opacity `t` after the hint appeared; `None` once it is over.
-fn opacity(t: Duration, fade: bool) -> Option<u8> {
-    let end = FADE_IN + HOLD + FADE_OUT;
+fn opacity(t: Duration, hold: Duration, fade: bool) -> Option<u8> {
+    let end = FADE_IN + hold + FADE_OUT;
     if t >= end {
         return None;
     }
@@ -265,24 +298,23 @@ struct Font(HFONT);
 
 impl Font {
     /// The interface font for `text`: Chinese has its own.
-    fn new(text: &str, scale: f32) -> Self {
+    fn new(text: &str, size: f32, scale: f32) -> Self {
         let chinese = text.chars().any(|c| c >= '\u{2E80}');
         let face = wide(if chinese { "Microsoft YaHei UI" } else { "Segoe UI" });
-        let height = -(FONT * scale).round() as i32;
+        let height = -(size * scale).round() as i32;
         let (weight, quality) = (FW_SEMIBOLD as i32, ANTIALIASED_QUALITY as u32);
         let (charset, out, clip) = (DEFAULT_CHARSET as u32, OUT_DEFAULT_PRECIS as u32, CLIP_DEFAULT_PRECIS as u32);
         // SAFETY: the face name is NUL-terminated and copied by the call.
         Self(unsafe { CreateFontW(height, 0, 0, 0, weight, 0, 0, 0, charset, out, clip, quality, 0, face.as_ptr()) })
     }
 
-    /// Draw `text` in white into `rect`, or only measure it with `DT_CALCRECT`.
+    /// Draw `text` in the current text colour into `rect`, or only measure it with `DT_CALCRECT`.
     fn text(&self, canvas: &Canvas, text: &str, rect: &mut RECT, flags: u32) {
         let text = wide(text);
         // SAFETY: the DC and the font are alive, and the text is NUL-terminated.
         unsafe {
             let old = SelectObject(canvas.dc, self.0);
             SetBkMode(canvas.dc, TRANSPARENT as i32);
-            SetTextColor(canvas.dc, 0x00FF_FFFF);
             DrawTextW(canvas.dc, text.as_ptr(), -1, rect, DT_SINGLELINE | DT_NOPREFIX | flags);
             SelectObject(canvas.dc, old);
         }
@@ -296,35 +328,91 @@ impl Drop for Font {
     }
 }
 
+/// One line of text and where it goes, in pixels.
+struct Line<'a> {
+    text: &'a str,
+    font: Font,
+    /// Grey level, used as the opacity of white text.
+    shade: u32,
+    top: i32,
+    bottom: i32,
+}
+
+/// The text of a hint, one or two lines, for a pill `height` pixels high.
+fn lines(hint: &Hint, scale: f32, height: i32) -> Vec<Line<'_>> {
+    let font = |text, size| Font::new(text, size, scale);
+    let Some(card) = &hint.card else {
+        return vec![Line { text: &hint.text, font: font(&hint.text, FONT), shade: 255, top: 0, bottom: height }];
+    };
+    let at = |share: f32| (height as f32 * share).round() as i32;
+    vec![
+        Line { text: &hint.text, font: font(&hint.text, FONT), shade: 255, top: at(0.16), bottom: at(0.54) },
+        Line { text: &card.detail, font: font(&card.detail, DETAIL_FONT), shade: 175, top: at(0.52), bottom: at(0.84) },
+    ]
+}
+
 fn paint(hint: &Hint, scale: f32) -> Option<Canvas> {
     let px = |v: f32| (v * scale).round() as i32;
-    let font = Font::new(&hint.text, scale);
-    let mut size = RECT { left: 0, top: 0, right: 0, bottom: 0 };
-    font.text(&Canvas::new(1, 1)?, &hint.text, &mut size, DT_CALCRECT);
-    let left = px(PAD + ICON + GAP);
-    let text = size.right.min(px(MAX_TEXT));
-    let mut canvas = Canvas::new(left + text + px(PAD + 2.0), px(HEIGHT))?;
-    let mut rect = RECT { left, top: 0, right: left + text, bottom: canvas.h };
-    font.text(&canvas, &hint.text, &mut rect, DT_VCENTER | DT_END_ELLIPSIS);
+    // The space the icon takes, and the pill's height.
+    let (icon, height) = if hint.card.is_some() { (RING, px(CARD_HEIGHT)) } else { (ICON, px(HEIGHT)) };
+    let lines = lines(hint, scale, height);
+    let probe = Canvas::new(1, 1)?;
+    let width = |l: &Line| {
+        let mut size = RECT { left: 0, top: 0, right: 0, bottom: 0 };
+        l.font.text(&probe, l.text, &mut size, DT_CALCRECT);
+        size.right.min(px(MAX_TEXT))
+    };
+    let text = lines.iter().map(width).max()?;
+    let left = px(PAD + icon + GAP);
+    let mut canvas = Canvas::new(left + text + px(PAD + 2.0), height)?;
+    for l in &lines {
+        // SAFETY: the canvas DC is alive.
+        unsafe { SetTextColor(canvas.dc, l.shade * 0x01_0101) };
+        let mut rect = RECT { left, top: l.top, right: left + text, bottom: l.bottom };
+        l.font.text(&canvas, l.text, &mut rect, DT_VCENTER | DT_END_ELLIPSIS);
+    }
+    shade(&mut canvas, hint, scale, icon);
+    Some(canvas)
+}
 
+/// Turn the text on black into the finished picture: pill, icon, ring and text.
+fn shade(canvas: &mut Canvas, hint: &Hint, scale: f32, icon: f32) {
     let (w, h) = (canvas.w as f32 / scale, canvas.h as f32 / scale);
+    let centre = (PAD + icon / 2.0, h / 2.0);
     let width = canvas.w as usize;
     for (i, p) in canvas.pixels().as_chunks_mut::<4>().0.iter_mut().enumerate() {
-        // GDI drew white text on black, so any channel is the text's coverage.
+        // GDI drew grey text on black, so any channel is the text's coverage.
         let text = f32::from(p[1]) / 255.0;
         let (x, y) = (((i % width) as f32 + 0.5) / scale, ((i / width) as f32 + 0.5) / scale);
         let edge = |distance: f32| (0.5 - distance * scale).clamp(0.0, 1.0);
         let mut c = over([0.0; 4], FILL, edge(capsule(x, y, (h / 2.0, h / 2.0), (w - h / 2.0, h / 2.0), h / 2.0)));
-        let (gx, gy) = ((x - PAD) * 20.0 / ICON, (y - (h - ICON) / 2.0) * 20.0 / ICON);
-        for (distance, color) in glyph(hint.glyph, gx, gy) {
-            c = over(c, color, edge(distance * ICON / 20.0));
+        let (dx, dy) = (x - centre.0, y - centre.1);
+        if let Some(card) = &hint.card {
+            let distance = (dx.hypot(dy) - (RING - RING_WIDTH) / 2.0).abs() - RING_WIDTH / 2.0;
+            c = over(c, ring_color(card.battery, dx, dy), edge(distance));
+        }
+        let k = 20.0 / ICON;
+        for (distance, color) in glyph(hint.glyph, dx * k + 10.0, dy * k + 10.0) {
+            c = over(c, color, edge(distance / k));
         }
         c = over(c, WHITE, text);
         for (out, v) in p.iter_mut().zip([c[2], c[1], c[0], c[3]]) {
             *out = (v * 255.0).round() as u8;
         }
     }
-    Some(canvas)
+}
+
+/// The battery ring's colour at an offset from its centre: bright clockwise from
+/// the top up to the level.
+fn ring_color(battery: Option<u8>, dx: f32, dy: f32) -> Rgba {
+    let Some(level) = battery else { return TRACK };
+    let turn = (dx.atan2(-dy) / std::f32::consts::TAU).rem_euclid(1.0);
+    match level {
+        _ if turn > f32::from(level) / 100.0 => TRACK,
+        0..=10 => RED,
+        11..=20 => YELLOW,
+        _ => GREEN,
+    }
 }
 
 /// Put `color` at `coverage` over the premultiplied `under`.
@@ -366,6 +454,12 @@ fn glyph(glyph: Glyph, x: f32, y: f32) -> Vec<(f32, Rgba)> {
         Glyph::Sound => [(3.0, 3.0), (7.67, 7.0), (12.33, 4.5), (17.0, 2.0)]
             .map(|(at, half): (f32, f32)| (line((at, 10.0 - half), (at, 10.0 + half), 2.0), WHITE))
             .to_vec(),
+        Glyph::Headset => {
+            // The upper half of a ring, and two cups.
+            let band = if y <= 11.0 { ((x - 10.0).hypot(y - 11.0) - 7.0).abs() - 0.8 } else { f32::INFINITY };
+            let cups = line((3.6, 12.5), (3.6, 15.5), 3.6).min(line((16.4, 12.5), (16.4, 15.5), 3.6));
+            vec![(band.min(cups), WHITE)]
+        }
     }
 }
 
@@ -375,18 +469,27 @@ mod tests {
 
     #[test]
     fn hint_fades_in_holds_and_ends() {
-        let at = |ms| opacity(Duration::from_millis(ms), true);
+        let at = |ms| opacity(Duration::from_millis(ms), HOLD, true);
         assert_eq!(at(0), Some(0));
         assert!(at(60).unwrap() < 255);
         assert_eq!(at(800), Some(255));
         assert!(at(1600).unwrap() < 255);
         assert_eq!(at(1700), None);
-        assert_eq!(opacity(Duration::ZERO, false), Some(255), "no fade when Windows animations are off");
+        assert_eq!(opacity(Duration::ZERO, HOLD, false), Some(255), "no fade when Windows animations are off");
+    }
+
+    #[test]
+    fn battery_ring_fills_clockwise_from_the_top() {
+        assert_eq!(ring_color(Some(50), 5.0, 0.0), GREEN, "right side");
+        assert_eq!(ring_color(Some(50), -5.0, 0.0), TRACK, "left side");
+        assert_eq!(ring_color(Some(100), -0.01, -5.0), GREEN);
+        assert_eq!(ring_color(Some(8), 0.1, -5.0), RED);
+        assert_eq!(ring_color(None, 5.0, 0.0), TRACK);
     }
 
     #[test]
     fn pill_is_opaque_inside_clear_outside_and_grows_with_the_text() {
-        let hint = |text: &str| Hint { glyph: Glyph::MicOff, text: text.into() };
+        let hint = |text: &str| Hint { glyph: Glyph::MicOff, text: text.into(), card: None };
         let mut short = paint(&hint("Muted"), 1.0).unwrap();
         let long = paint(&hint(&"long name ".repeat(40)), 1.0).unwrap();
         assert!(short.w < long.w && long.w < 520, "{} {}", short.w, long.w);

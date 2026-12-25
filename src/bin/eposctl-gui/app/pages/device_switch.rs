@@ -16,6 +16,22 @@ fn others(eps: &[Endpoint]) -> Vec<(String, String)> {
 }
 
 impl App {
+    /// What else happens when the headset is switched on or off.
+    pub(super) fn power_panel(&mut self, ui: &mut Ui) {
+        let s = self.s();
+        let mut v = self.cfg.connect_card;
+        if widgets::setting_row(ui, s.connect_card, s.connect_card_desc, &mut v, true) {
+            self.cfg.connect_card = v;
+            self.mark_dirty();
+        }
+        widgets::spaced_divider(ui, 4.0, 4.0);
+        let mut v = self.cfg.pause_on_off;
+        if widgets::setting_row(ui, s.pause_on_off, s.pause_on_off_desc, &mut v, true) {
+            self.cfg.pause_on_off = v;
+            self.mark_dirty();
+        }
+    }
+
     pub(super) fn device_switch_panel(&mut self, ui: &mut Ui) {
         let s = self.s();
         widgets::card(ui, |ui| {

@@ -347,6 +347,10 @@ pub struct Config {
     pub hints: bool,
     /// Play a tone when a hotkey or the smart button mutes the microphone.
     pub mute_tone: bool,
+    /// Show the headset's name and battery when it connects.
+    pub connect_card: bool,
+    /// Pause music and videos when the headset is switched off.
+    pub pause_on_off: bool,
     /// Look for new releases on GitHub.
     pub update_check: bool,
     /// The newest version already announced in a notification.
@@ -373,6 +377,8 @@ impl Default for Config {
             battery_alerts: true,
             hints: true,
             mute_tone: true,
+            connect_card: true,
+            pause_on_off: true,
             update_check: true,
             update_told: None,
             battery_rate: None,
