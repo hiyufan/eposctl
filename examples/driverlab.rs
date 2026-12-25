@@ -172,7 +172,7 @@ fn measure(b: &Block, mic: &Endpoint, steps: &[Step]) -> Result<(), Error> {
         let end = start + Duration::from_secs_f32(s.secs);
         let mut buf: Vec<f32> = Vec::new();
         eposctl::audio::capture(
-            mic,
+            &mic.id,
             || Instant::now() < end,
             |x, rate| {
                 let now = Instant::now();
@@ -193,8 +193,9 @@ fn measure(b: &Block, mic: &Endpoint, steps: &[Step]) -> Result<(), Error> {
                 }
             },
         )?;
+        save(&mic.name, &steps[..=i], &rows)?;
     }
-    Ok(rows)
+    Ok(())
 }
 
 fn quantiles(mut v: Vec<f32>) -> String {
