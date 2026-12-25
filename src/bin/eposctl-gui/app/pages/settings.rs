@@ -3,8 +3,11 @@
 use eframe::egui::{RichText, Ui};
 
 use super::super::App;
+use super::per_app::preset_combo;
 use crate::autostart;
+use crate::catalog;
 use crate::config::SmartButton;
+use crate::motion;
 use crate::strings::Lang;
 use crate::theme::{self, Appearance};
 use crate::updates::Found;
@@ -58,6 +61,8 @@ impl App {
                 self.shortcuts_panel(ui);
                 ui.add_space(theme::CARD_SPACE);
                 widgets::card(ui, |ui| self.smart_button_panel(ui));
+                ui.add_space(theme::CARD_SPACE);
+                self.anc_panel(ui);
                 ui.add_space(theme::CARD_SPACE);
                 widgets::card(ui, |ui| self.feedback_panel(ui));
                 ui.add_space(theme::CARD_SPACE);
@@ -171,6 +176,37 @@ impl App {
         ];
         if let Some(action) = widgets::segmented(ui, self.cfg.smart_button, &choices) {
             self.cfg.smart_button = action;
+            self.mark_dirty();
+        }
+    }
+
+    /// A preset for each position of the noise cancelling switch.
+    fn anc_panel(&mut self, ui: &mut Ui) {
+        let s = self.s();
+        widgets::card(ui, |ui| {
+            let mut on = self.cfg.anc_presets.enabled;
+            if widgets::setting_row(ui, s.anc_presets, s.anc_presets_desc, &mut on, true) {
+                self.cfg.anc_presets.enabled = on;
+                self.mark_dirty();
+            }
+            motion::reveal(ui, "anc", self.cfg.anc_presets.enabled, |ui| {
+                widgets::spaced_divider(ui, 8.0, 4.0);
+                self.anc_choices(ui);
+            });
+        });
+    }
+
+    fn anc_choices(&mut self, ui: &mut Ui) {
+        let s = self.s();
+        let choices = catalog::rule_choices(s, &self.cfg.custom_presets);
+        let p = &mut self.cfg.anc_presets;
+        let mut dirty = false;
+        for (title, preset) in [(s.anc_presets_on, &mut p.on), (s.anc_presets_off, &mut p.off)] {
+            dirty |= widgets::labeled_row(ui, title, |ui| {
+                preset_combo(ui, title, preset, &choices, Some(s.auto_keep), s.missing_preset)
+            });
+        }
+        if dirty {
             self.mark_dirty();
         }
     }

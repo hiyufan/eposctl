@@ -33,6 +33,7 @@ impl App {
         self.connect();
         self.editor.sync(ctx.dragged_id().is_some());
         self.auto_switch(ctx);
+        self.anc_switch();
         self.smart_button_requests();
         self.mic_mute.poll(Instant::now());
         self.headset_status();
@@ -104,6 +105,22 @@ impl App {
                 SmartButton::ToggleMic => self.toggle_mic(),
                 SmartButton::Off => {}
             }
+        }
+    }
+
+    /// Follow the noise cancelling switch. The headset only reports its position
+    /// when it is moved, so the first report after connecting counts as a move.
+    fn anc_switch(&mut self) {
+        let anc = self.dev.lock().unwrap().anc;
+        if std::mem::replace(&mut self.anc, anc) == anc {
+            return;
+        }
+        let rule = anc.and_then(|on| self.cfg.anc_presets.pick(on));
+        let preset = rule.and_then(|rule| PresetId::from_rule(rule, &self.cfg.custom_presets));
+        if let Some(id) = preset
+            && self.apply_preset(id)
+        {
+            self.preset_hint(id);
         }
     }
 
