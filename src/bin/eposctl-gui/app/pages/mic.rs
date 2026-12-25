@@ -68,6 +68,12 @@ impl App {
 
     fn mic_input(&mut self, ui: &mut Ui, mic: &MicStatus) {
         let s = self.s();
+        if let Some(mut muted) = self.mic_mute.state() {
+            if widgets::setting_row(ui, s.mic_mute, s.mic_mute_desc, &mut muted, false) {
+                self.mic_mute.set(muted);
+            }
+            widgets::spaced_divider(ui, 6.0, 6.0);
+        }
         let mut level = mic.volume.unwrap_or_default();
         let enabled = mic.volume.is_some() && !mic.calibration.measuring();
         widgets::row_title(ui, s.mic_volume, mic.volume.map(|v| format!("{:.0}%", v * 100.0)), enabled);

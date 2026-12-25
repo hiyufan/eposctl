@@ -22,7 +22,9 @@ use crate::editor::Editor;
 use crate::hotkeys::{self, Action};
 use crate::instance;
 use crate::meters::Meters;
+use crate::mic_mute::MicMute;
 use crate::mic_tools::MicTools;
+use crate::osd::Osd;
 use crate::strings::{Strings, t};
 use crate::theme;
 use crate::tray::{self, Tray};
@@ -62,6 +64,8 @@ pub struct App {
     mixer: chatmix::Mixer,
     meters: Meters,
     mic_tools: MicTools,
+    mic_mute: MicMute,
+    osd: Osd,
     /// The official EPOS Gaming Suite next to eposctl.
     official: crate::official::Official,
     updates: Updates,
@@ -136,6 +140,8 @@ impl App {
             mixer: chatmix::Mixer::spawn(),
             meters: Meters::default(),
             mic_tools: MicTools::default(),
+            mic_mute: MicMute::default(),
+            osd: Osd::spawn(),
             official: crate::official::Official::default(),
             updates: Updates::default(),
             autostart: autostart::is_enabled(),
@@ -155,6 +161,7 @@ impl App {
             self.view.settings_tab = pages::SettingsTab::from_name(&p);
         }
         crate::debug::sample_toast(self.s());
+        crate::debug::sample_hint(self.s(), &self.osd);
     }
 
     fn s(&self) -> &'static Strings {

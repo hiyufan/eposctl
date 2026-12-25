@@ -38,6 +38,12 @@ Plans, not promises. Items that need reverse engineering are marked **RE**.
       (from community sources, tuned for the H3 series; not yet tried in game)
 - [x] Import of Equalizer APO / AutoEQ files
 
+## After 0.4
+
+- [x] Microphone mute by hotkey, smart button and tray menu, with an on-screen hint and a tone
+- [ ] Per-program rules that also carry the microphone, sidetone and balance settings
+- [ ] Lower the game while voice chat is talking
+
 ## Research track (runs alongside the above)
 
 - [x] Microphone noise reduction in the headset (`0A/11`, 0-2; values from the official UI),

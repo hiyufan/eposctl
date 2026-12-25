@@ -45,6 +45,17 @@ impl InputVolume {
         unsafe { self.0.SetMasterVolumeLevelScalar(level.clamp(0.0, 1.0), std::ptr::null()) }
     }
 
+    /// The mute switch in the Windows sound settings.
+    pub fn muted(&self) -> Result<bool> {
+        // SAFETY: the interface was activated for this endpoint on the calling thread.
+        unsafe { self.0.GetMute().map(windows::Win32::Foundation::BOOL::as_bool) }
+    }
+
+    pub fn set_muted(&self, muted: bool) -> Result<()> {
+        // SAFETY: the interface was activated on this thread; the event context may be null.
+        unsafe { self.0.SetMute(muted, std::ptr::null()) }
+    }
+
     pub fn gain(&self) -> Result<InputGain> {
         let (mut min_db, mut max_db, mut step_db) = (0.0, 0.0, 0.0);
         // SAFETY: the output pointers refer to writable floats on this thread.

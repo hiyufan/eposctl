@@ -3,6 +3,7 @@
 //! - `EPOSCTL_PAGE=mic|device|settings|automation|data|peq` opens on that page.
 //! - `EPOSCTL_SCROLL=<px>` scrolls the page.
 //! - `EPOSCTL_TEST_TOAST=1` shows a sample low-battery notification.
+//! - `EPOSCTL_TEST_HINT=1` shows a sample on-screen hint.
 //! - `EPOSCTL_TEST_UPDATE=9.9.9` pretends that this is the newest release.
 //! - `EPOSCTL_SHOT=file.png` saves a screenshot once the window has settled,
 //!   then exits. `EPOSCTL_SHOT_DELAY` (seconds, default 3) and
@@ -15,6 +16,7 @@ use std::time::Instant;
 use eframe::egui;
 
 use crate::notify;
+use crate::osd::{Glyph, Osd};
 use crate::strings::Strings;
 
 fn env_f32(key: &str) -> Option<f32> {
@@ -45,6 +47,13 @@ pub fn sample_toast(s: &Strings) {
     let body = s.low_battery_body.replace("{name}", "EPOS H3PRO").replace("{pct}", "20");
     if let Err(e) = notify::toast(s.low_battery_title, &body) {
         let _ = std::fs::write(std::env::temp_dir().join("eposctl-toast-error.txt"), e.to_string());
+    }
+}
+
+/// `EPOSCTL_TEST_HINT`.
+pub fn sample_hint(s: &Strings, osd: &Osd) {
+    if std::env::var_os("EPOSCTL_TEST_HINT").is_some() {
+        osd.show(Glyph::MicOff, s.mic_muted);
     }
 }
 

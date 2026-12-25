@@ -16,6 +16,7 @@ pub struct Flags {
     pub show: AtomicBool,
     pub quit: AtomicBool,
     pub toggle_surround: AtomicBool,
+    pub toggle_mic: AtomicBool,
     pub preset: Mutex<Option<String>>,
 }
 
@@ -29,6 +30,9 @@ impl Flags {
     pub fn take_toggle_surround(&self) -> bool {
         self.toggle_surround.swap(false, Ordering::Relaxed)
     }
+    pub fn take_toggle_mic(&self) -> bool {
+        self.toggle_mic.swap(false, Ordering::Relaxed)
+    }
     pub fn take_preset(&self) -> Option<String> {
         self.preset.lock().unwrap().take()
     }
@@ -36,19 +40,38 @@ impl Flags {
 
 pub struct Tray {
     icon: TrayIcon,
-    surround: CheckMenuItem,
-    /// Surround state shown in the menu; `None` = no APO channel (item disabled).
-    surround_state: Option<bool>,
-    state: (Option<u8>, bool),
+    checks: Checks,
+    /// States shown in the menu: surround (`None` = no APO channel) and mic mute
+    /// (`None` = no microphone). `None` disables the item.
+    surround: Option<bool>,
+    muted: Option<bool>,
+    /// What the icon shows: battery, connected, mic muted.
+    state: (Option<u8>, bool, bool),
     tooltip: String,
 }
 
-fn icon(battery: Option<u8>, connected: bool) -> Option<Icon> {
-    Icon::from_rgba(icons::tray_bitmap(32, battery, connected), 32, 32).ok()
+/// The menu items with a check mark.
+struct Checks {
+    surround: CheckMenuItem,
+    muted: CheckMenuItem,
+}
+
+fn check_item(id: &str, label: &str, state: Option<bool>) -> CheckMenuItem {
+    CheckMenuItem::with_id(id, label, state.is_some(), state == Some(true), None)
+}
+
+/// Re-applied every time: muda flips the check itself when clicked.
+fn show_check(item: &CheckMenuItem, state: Option<bool>) {
+    item.set_enabled(state.is_some());
+    item.set_checked(state == Some(true));
+}
+
+fn icon((battery, connected, muted): (Option<u8>, bool, bool)) -> Option<Icon> {
+    Icon::from_rgba(icons::tray_bitmap(32, battery, connected, muted), 32, 32).ok()
 }
 
 /// Menu entries: (id, label). Preset ids are prefixed with `preset:`.
-fn menu(s: &Strings, presets: &[(String, String)], surround: Option<bool>) -> (Menu, CheckMenuItem) {
+fn menu(s: &Strings, presets: &[(String, String)], surround: Option<bool>, muted: Option<bool>) -> (Menu, Checks) {
     let m = Menu::new();
     let _ = m.append(&MenuItem::with_id("show", s.tray_open, true, None));
     let _ = m.append(&PredefinedMenuItem::separator());
@@ -56,18 +79,21 @@ fn menu(s: &Strings, presets: &[(String, String)], surround: Option<bool>) -> (M
         let _ = m.append(&MenuItem::with_id(format!("preset:{id}"), label, true, None));
     }
     let _ = m.append(&PredefinedMenuItem::separator());
-    let sur = CheckMenuItem::with_id("surround", s.surround, surround.is_some(), surround == Some(true), None);
-    let _ = m.append(&sur);
+    let checks =
+        Checks { surround: check_item("surround", s.surround, surround), muted: check_item("mic", s.mic_mute, muted) };
+    let _ = m.append(&checks.surround);
+    let _ = m.append(&checks.muted);
     let _ = m.append(&PredefinedMenuItem::separator());
     let _ = m.append(&MenuItem::with_id("quit", s.tray_quit, true, None));
-    (m, sur)
+    (m, checks)
 }
 
 impl Tray {
     pub fn new(ctx: &egui::Context, flags: Arc<Flags>, s: &Strings, presets: &[(String, String)]) -> Option<Self> {
-        let (m, surround) = menu(s, presets, None);
+        let (m, checks) = menu(s, presets, None, None);
+        let state = (None, false, false);
         let icon = TrayIconBuilder::new()
-            .with_icon(icon(None, false)?)
+            .with_icon(icon(state)?)
             .with_tooltip("eposctl")
             .with_menu(Box::new(m))
             .with_menu_on_left_click(false)
@@ -92,6 +118,7 @@ impl Tray {
             match id {
                 "show" => f.show.store(true, Ordering::Relaxed),
                 "quit" => f.quit.store(true, Ordering::Relaxed),
+                "mic" => f.toggle_mic.store(true, Ordering::Relaxed),
                 "surround" => f.toggle_surround.store(true, Ordering::Relaxed),
                 _ => {
                     if let Some(p) = id.strip_prefix("preset:") {
@@ -102,27 +129,32 @@ impl Tray {
             c.request_repaint();
         }));
 
-        Some(Self { icon, surround, surround_state: None, state: (None, false), tooltip: String::new() })
+        Some(Self { icon, checks, surround: None, muted: None, state, tooltip: String::new() })
     }
 
     pub fn set_menu(&mut self, s: &Strings, presets: &[(String, String)]) {
-        let (m, sur) = menu(s, presets, self.surround_state);
+        let (m, checks) = menu(s, presets, self.surround, self.muted);
         self.icon.set_menu(Some(Box::new(m)));
-        self.surround = sur;
+        self.checks = checks;
     }
 
     /// Keep the menu's surround check in sync with the driver (`None` disables it).
     pub fn set_surround(&mut self, state: Option<bool>) {
-        // Re-applied every call: muda flips the check itself when clicked.
-        self.surround.set_enabled(state.is_some());
-        self.surround.set_checked(state == Some(true));
-        self.surround_state = state;
+        show_check(&self.checks.surround, state);
+        self.surround = state;
+    }
+
+    /// The same for the microphone's mute check. The icon follows with `update`.
+    pub fn set_muted(&mut self, state: Option<bool>) {
+        show_check(&self.checks.muted, state);
+        self.muted = state;
     }
 
     pub fn update(&mut self, battery: Option<u8>, connected: bool, tooltip: String) {
-        if self.state != (battery, connected) {
-            self.state = (battery, connected);
-            let _ = self.icon.set_icon(icon(battery, connected));
+        let state = (battery, connected, self.muted == Some(true));
+        if self.state != state {
+            self.state = state;
+            let _ = self.icon.set_icon(icon(state));
         }
         if self.tooltip != tooltip {
             let _ = self.icon.set_tooltip(Some(&tooltip));

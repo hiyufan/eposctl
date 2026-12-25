@@ -251,6 +251,7 @@ pub struct Hotkeys {
     pub toggle_surround: Option<String>,
     pub mix_voice: Option<String>,
     pub mix_game: Option<String>,
+    pub toggle_mic: Option<String>,
 }
 
 impl Default for Hotkeys {
@@ -262,6 +263,7 @@ impl Default for Hotkeys {
             toggle_surround: Some("Ctrl+Alt+Home".into()),
             mix_voice: None,
             mix_game: None,
+            toggle_mic: Some("Ctrl+Alt+M".into()),
         }
     }
 }
@@ -274,7 +276,8 @@ impl Hotkeys {
             1 => &mut self.prev_preset,
             2 => &mut self.toggle_surround,
             3 => &mut self.mix_voice,
-            _ => &mut self.mix_game,
+            4 => &mut self.mix_game,
+            _ => &mut self.toggle_mic,
         }
     }
 }
@@ -305,6 +308,7 @@ pub enum SmartButton {
     Off,
     NextPreset,
     ToggleSurround,
+    ToggleMic,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -315,6 +319,10 @@ pub struct Config {
     pub close_to_tray: bool,
     pub restore_on_start: bool,
     pub battery_alerts: bool,
+    /// Show on screen what a hotkey, the smart button or a program switch did.
+    pub hints: bool,
+    /// Play a tone when a hotkey or the smart button mutes the microphone.
+    pub mute_tone: bool,
     /// Look for new releases on GitHub.
     pub update_check: bool,
     /// The newest version already announced in a notification.
@@ -339,6 +347,8 @@ impl Default for Config {
             close_to_tray: true,
             restore_on_start: true,
             battery_alerts: true,
+            hints: true,
+            mute_tone: true,
             update_check: true,
             update_told: None,
             battery_rate: None,
