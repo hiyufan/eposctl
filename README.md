@@ -164,6 +164,10 @@ downloads or installs anything by itself. Turn it off in Settings → "Check for
 - **Mute the microphone** on the Mic page, from the tray menu, with a global hotkey
   (Ctrl+Alt+M by default) or with the H3PRO's smart button. It is Windows' own mute
   switch, so it applies to every program, and it stays as it is when eposctl quits.
+- **Smart button** (H3PRO, off by default): a short press can play / pause, mute the
+  microphone, pick the next preset or switch surround. A double press cannot be used: the
+  headset does not report it as such. While a phone is connected over Bluetooth, the
+  button also answers its calls.
 - **Presets by noise cancelling** (off by default): moving the H3PRO's noise cancelling
   switch changes to a preset of your choice for on and for off. The headset reports the
   switch only when it moves, so nothing changes when it connects.

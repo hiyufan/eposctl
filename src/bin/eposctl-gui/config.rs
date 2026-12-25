@@ -351,6 +351,7 @@ pub enum SmartButton {
     NextPreset,
     ToggleSurround,
     ToggleMic,
+    PlayPause,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

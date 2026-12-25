@@ -89,8 +89,9 @@ impl App {
         let count = std::mem::take(&mut self.dev.lock().unwrap().smart_button_presses);
         let h3pro = DeviceId { vid: EPOS_VID, pid: H3PRO_DONGLE_PID };
         let action = self.cfg.smart_button;
-        // Muting goes through Windows; the other actions need the headset's driver.
-        let ready = action == SmartButton::ToggleMic || self.editor.device() == Some(h3pro);
+        // These go through Windows; the other actions need the headset's driver.
+        let windows = matches!(action, SmartButton::ToggleMic | SmartButton::PlayPause);
+        let ready = windows || self.editor.device() == Some(h3pro);
         if count == 0 || action == SmartButton::Off || !ready {
             return;
         }
@@ -103,6 +104,7 @@ impl App {
                 SmartButton::NextPreset => self.step_preset(1),
                 SmartButton::ToggleSurround => self.toggle_surround(),
                 SmartButton::ToggleMic => self.toggle_mic(),
+                SmartButton::PlayPause => media::play_pause(),
                 SmartButton::Off => {}
             }
         }

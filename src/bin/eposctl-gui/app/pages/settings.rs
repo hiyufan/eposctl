@@ -170,6 +170,7 @@ impl App {
         ui.add_space(8.0);
         let choices = [
             Segment::new(SmartButton::Off, s.smart_button_off),
+            Segment::new(SmartButton::PlayPause, s.play_pause),
             Segment::new(SmartButton::NextPreset, s.hk_next),
             Segment::new(SmartButton::ToggleSurround, s.hk_surround),
             Segment::new(SmartButton::ToggleMic, s.hk_mic),
