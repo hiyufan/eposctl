@@ -44,6 +44,7 @@ Plans, not promises. Items that need reverse engineering are marked **RE**.
 - [x] Per-program rules that also carry the microphone, sidetone and balance settings
 - [x] Lower the game while voice chat is talking
 - [x] Name and battery on screen when the headset connects; pause media when it is switched off
+- [x] A preset for noise cancelling on and one for off
 
 ## Research track (runs alongside the above)
 

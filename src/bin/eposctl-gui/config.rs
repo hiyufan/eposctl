@@ -306,6 +306,24 @@ impl Hotkeys {
     }
 }
 
+/// A preset for each position of the headset's noise cancelling switch.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct AncPresets {
+    pub enabled: bool,
+    /// Presets as in `AppRule::preset`; `None` leaves the sound as it is.
+    pub on: Option<String>,
+    pub off: Option<String>,
+}
+
+impl AncPresets {
+    /// The preset for a switch that was just moved to `anc`.
+    pub fn pick(&self, anc: bool) -> Option<&str> {
+        let preset = if anc { &self.on } else { &self.off };
+        preset.as_deref().filter(|_| self.enabled)
+    }
+}
+
 /// Where the parametric EQ goes.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum PeqOutput {
@@ -361,6 +379,7 @@ pub struct Config {
     pub auto: AutoPresets,
     pub hotkeys: Hotkeys,
     pub smart_button: SmartButton,
+    pub anc_presets: AncPresets,
     pub device_switch: DeviceSwitch,
     pub chat_mix: ChatMix,
     pub peq: PeqConfig,
@@ -386,6 +405,7 @@ impl Default for Config {
             auto: AutoPresets::default(),
             hotkeys: Hotkeys::default(),
             smart_button: SmartButton::default(),
+            anc_presets: AncPresets::default(),
             device_switch: DeviceSwitch::default(),
             chat_mix: ChatMix::default(),
             peq: PeqConfig::default(),
@@ -474,6 +494,14 @@ mod tests {
         auto.rules[0].voice = Some(VoiceSetup { sidetone: Some(40), ..Default::default() });
         let back: AutoPresets = serde_json::from_str(&serde_json::to_string(&auto).unwrap()).unwrap();
         assert_eq!(back.rules, auto.rules);
+    }
+
+    #[test]
+    fn anc_presets_only_act_when_enabled() {
+        let mut p = AncPresets { enabled: true, on: Some("music".into()), off: None };
+        assert_eq!((p.pick(true), p.pick(false)), (Some("music"), None));
+        p.enabled = false;
+        assert_eq!(p.pick(true), None);
     }
 
     #[test]
