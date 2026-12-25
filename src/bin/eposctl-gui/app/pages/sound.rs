@@ -50,7 +50,7 @@ impl App {
             Side::Left => self.surround(ui, &sound),
             Side::Right => self.chat_mix(ui),
         });
-        let voice = self.cfg.chat_mix.enabled && self.view.voice_open;
+        let voice = (self.cfg.chat_mix.enabled || self.cfg.chat_mix.duck) && self.view.voice_open;
         motion::reveal(ui, "voice apps", voice, |ui| {
             ui.add_space(theme::CARD_SPACE);
             widgets::card(ui, |ui| self.voice_apps(ui));
