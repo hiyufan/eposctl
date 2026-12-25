@@ -7,7 +7,9 @@ use crate::autostart;
 use crate::config::SmartButton;
 use crate::strings::Lang;
 use crate::theme::{self, Appearance};
+use crate::updates::Found;
 use crate::widgets::{self, Segment};
+use crate::window;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum SettingsTab {
@@ -116,6 +118,40 @@ impl App {
             self.cfg.battery_alerts = v;
             self.mark_dirty();
         }
+        widgets::spaced_divider(ui, 4.0, 4.0);
+
+        let mut v = self.cfg.update_check;
+        if widgets::setting_row(ui, s.update_check, s.update_check_desc, &mut v, false) {
+            self.cfg.update_check = v;
+            self.mark_dirty();
+        }
+    }
+
+    /// What the last check found, and the button for what to do next. Laid out
+    /// from the right.
+    fn update_status(&mut self, ui: &mut Ui) {
+        let s = self.s();
+        if self.updates.busy() {
+            widgets::desc(ui, s.update_checking);
+            widgets::spinner(ui);
+            return;
+        }
+        let found = self.updates.found();
+        if let Found::Newer(version) = found {
+            if widgets::primary(ui, s.update_get).clicked() {
+                window::open_url(&version.url());
+            }
+            widgets::desc(ui, &s.update_found.replace("{v}", &version.to_string()));
+            return;
+        }
+        if widgets::ghost(ui, s.update_now).clicked() {
+            self.updates.check(ui.ctx());
+        }
+        match found {
+            Found::UpToDate => widgets::desc(ui, s.update_none),
+            Found::Failed => widgets::desc(ui, s.update_failed),
+            _ => {}
+        }
     }
 
     fn smart_button_panel(&mut self, ui: &mut Ui) {
@@ -134,13 +170,14 @@ impl App {
         }
     }
 
-    fn about(&self, ui: &mut Ui) {
+    fn about(&mut self, ui: &mut Ui) {
         let s = self.s();
         let colors = theme::colors(ui);
-        ui.horizontal(|ui| {
+        let title = |ui: &mut Ui| {
             widgets::heading(ui, s.about);
             ui.label(RichText::new(format!("eposctl {}", env!("CARGO_PKG_VERSION"))).color(colors.secondary));
-        });
+        };
+        widgets::split_row(ui, title, |ui| self.update_status(ui));
         ui.add_space(2.0);
         widgets::desc(ui, s.about_body);
     }

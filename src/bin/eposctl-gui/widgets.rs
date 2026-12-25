@@ -336,6 +336,19 @@ pub fn ghost_toggle(ui: &mut Ui, text: &str, enabled: bool, on: bool) -> Respons
     resp
 }
 
+/// A full-width notice in the sidebar that can be clicked.
+pub fn update_pill(ui: &mut Ui, text: &str) -> Response {
+    let colors = theme::colors(ui);
+    let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), theme::CONTROL_HEIGHT), Sense::click());
+    let hover = colors.accent_dim.lerp_to_gamma(colors.tint, 0.12);
+    let (visual, fill) = button_look(ui, &resp, rect, [colors.accent_dim, hover, hover]);
+    ui.painter().rect_filled(visual, CornerRadius::same(theme::R_SMALL), fill);
+    ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER, text, theme::font(13.0), colors.tint);
+    focus_ring(ui, &resp, rect, theme::R_SMALL);
+    pointing_hand(ui, &resp);
+    resp
+}
+
 /// Filled accent button for the primary action in a small form.
 pub fn primary(ui: &mut Ui, text: &str) -> Response {
     primary_enabled(ui, text, true)

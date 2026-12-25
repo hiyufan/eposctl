@@ -24,6 +24,7 @@ use crate::motion;
 use crate::strings::Strings;
 use crate::theme;
 use crate::widgets;
+use crate::window;
 use crate::worker::DevState;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -162,6 +163,13 @@ impl App {
                 let state = if connected { s.linked } else { s.apo_missing_short };
                 widgets::desc(ui, &format!("{} · {state}", s.apo_channel));
             });
+            if let Some(version) = self.updates.newer() {
+                ui.add_space(8.0);
+                let label = s.update_found.replace("{v}", &version.to_string());
+                if widgets::update_pill(ui, &label).on_hover_text(s.update_get).clicked() {
+                    window::open_url(&version.url());
+                }
+            }
         });
     }
 

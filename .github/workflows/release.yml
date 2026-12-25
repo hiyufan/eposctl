@@ -55,11 +55,9 @@ jobs:
       - name: Installer
         if: steps.ver.outputs.skip != 'true'
         shell: pwsh
-        run: |
-          choco install innosetup --no-progress -y | Out-Null
-          $iscc = Get-ChildItem "C:\Program Files*\Inno Setup*\ISCC.exe" | Select-Object -First 1
-          & $iscc.FullName "/DAppVersion=${{ steps.ver.outputs.version }}" installer\eposctl.iss
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ./.github/scripts/build-installer.ps1 -Version '${{ steps.ver.outputs.version }}'
 
       - name: Verify installer upgrade
         if: steps.ver.outputs.skip != 'true'

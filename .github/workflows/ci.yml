@@ -33,14 +33,16 @@ jobs:
           if-no-files-found: ignore
       - run: cargo build --release
       - name: Installer
+        # Built on every push, so a broken script shows up before a release.
         shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          # Builds the installer on every push, so a broken script shows up before a release.
           $ver = (Select-String -Path Cargo.toml -Pattern '^version\s*=\s*"([^"]+)"' | Select-Object -First 1).Matches[0].Groups[1].Value
-          choco install innosetup --no-progress -y | Out-Null
-          $iscc = Get-ChildItem "C:\Program Files*\Inno Setup*\ISCC.exe" | Select-Object -First 1
-          & $iscc.FullName "/DAppVersion=$ver" installer\eposctl.iss
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          ./.github/scripts/build-installer.ps1 -Version $ver
+      - name: Install, run and uninstall
+        shell: pwsh
+        run: ./.github/scripts/installer-check.ps1
       - uses: actions/upload-artifact@v4
         with:
           name: eposctl-windows-x64

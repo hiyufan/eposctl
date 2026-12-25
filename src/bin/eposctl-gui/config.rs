@@ -315,6 +315,10 @@ pub struct Config {
     pub close_to_tray: bool,
     pub restore_on_start: bool,
     pub battery_alerts: bool,
+    /// Look for new releases on GitHub.
+    pub update_check: bool,
+    /// The newest version already announced in a notification.
+    pub update_told: Option<String>,
     /// Last measured battery drain in percent per hour, for the runtime estimate.
     pub battery_rate: Option<f32>,
     pub custom_presets: Vec<CustomPreset>,
@@ -335,6 +339,8 @@ impl Default for Config {
             close_to_tray: true,
             restore_on_start: true,
             battery_alerts: true,
+            update_check: true,
+            update_told: None,
             battery_rate: None,
             custom_presets: Vec::new(),
             auto: AutoPresets::default(),

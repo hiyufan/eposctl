@@ -29,6 +29,7 @@ src/
     icons.rs theme.rs           icons, palette and fonts
     instance.rs window.rs       Windows plumbing
     autostart.rs dialog.rs notify.rs
+    updates.rs                  looks for a newer release (state, request to GitHub)
     official.rs                 the official Gaming Suite: state, switching (elevated helper)
     debug.rs                    debug builds only: screenshot hooks
 ```

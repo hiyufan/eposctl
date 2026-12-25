@@ -35,6 +35,7 @@ impl App {
         self.smart_button_requests();
         self.headset_status();
         self.meter(ctx);
+        self.look_for_update(ctx);
 
         if self.autosave.due() {
             self.cfg.save();
@@ -170,6 +171,24 @@ impl App {
         if let Some(t) = &mut self.tray {
             t.update(battery, linked, tip);
             t.set_surround(surround);
+        }
+    }
+
+    /// Check for a release once a day and announce each new one once.
+    fn look_for_update(&mut self, ctx: &egui::Context) {
+        self.updates.poll();
+        if !self.cfg.update_check {
+            return;
+        }
+        if self.updates.due() {
+            self.updates.check(ctx);
+        }
+        let Some(version) = self.updates.newer().map(|v| v.to_string()) else { return };
+        if self.cfg.update_told.as_ref() != Some(&version) {
+            let s = self.s();
+            let _ = notify::toast(&s.update_found.replace("{v}", &version), s.update_toast_body);
+            self.cfg.update_told = Some(version);
+            self.mark_dirty();
         }
     }
 

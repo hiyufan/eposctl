@@ -3,6 +3,7 @@
 //! - `EPOSCTL_PAGE=mic|device|settings|automation|data|peq` opens on that page.
 //! - `EPOSCTL_SCROLL=<px>` scrolls the page.
 //! - `EPOSCTL_TEST_TOAST=1` shows a sample low-battery notification.
+//! - `EPOSCTL_TEST_UPDATE=9.9.9` pretends that this is the newest release.
 //! - `EPOSCTL_SHOT=file.png` saves a screenshot once the window has settled,
 //!   then exits. `EPOSCTL_SHOT_DELAY` (seconds, default 3) and
 //!   `EPOSCTL_SHOT_HEIGHT` (logical points from the top, default all) adjust it.
@@ -28,6 +29,11 @@ pub fn start_page() -> Option<String> {
 /// `EPOSCTL_SCROLL`.
 pub fn scroll() -> Option<f32> {
     env_f32("EPOSCTL_SCROLL")
+}
+
+/// `EPOSCTL_TEST_UPDATE`.
+pub fn latest_version() -> Option<String> {
+    std::env::var("EPOSCTL_TEST_UPDATE").ok()
 }
 
 /// `EPOSCTL_TEST_TOAST`. A failure is written to a file in the temp folder,

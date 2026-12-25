@@ -68,8 +68,7 @@ eposctl 直接和驱动通信，不用官方软件、也不用它的后台服务
 1. **下载并运行** [`eposctl-setup.exe`](https://github.com/hiyufan/eposctl/releases/latest/download/eposctl-setup.exe)
    （或者免安装版 [`eposctl-gui.exe`](https://github.com/hiyufan/eposctl/releases/latest/download/eposctl-gui.exe)）。
 2. **EPOS 音效驱动**（`EPOS APO`）负责均衡器、环绕声、混响和噪声门。它是 Gaming Suite 安装包一起装上的，
-   以前装过 Gaming Suite 就有；Gaming Suite 软件本身可以不开，也可以卸载。
-   （卸载 Gaming Suite 会把驱动一起删掉）。EPOS 已不再提供下载，所以缺少驱动时，eposctl 安装程序可以下载
+   以前装过 Gaming Suite 就有。Gaming Suite 软件可以不开，但不要卸载，否则驱动会一起被删掉。EPOS 已不再提供下载，所以缺少驱动时，eposctl 安装程序可以下载
    [Gaming Suite 官方安装包](https://github.com/hiyufan/eposctl/releases/tag/epos-gaming-suite-1.12.2)（EPOS 签名、未经修改，按其许可协议转存在这里）并运行它；
    也可以改装开源的 [Equalizer APO](https://sourceforge.net/projects/equalizerapo/)，只提供均衡器。
    电量、侧音、麦克风降噪不需要驱动。
@@ -121,6 +120,14 @@ eposctl 直接和驱动通信，不用官方软件、也不用它的后台服务
 
 `%APPDATA%\eposctl\config.json`。“开机启动”会在
 `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` 里添加 `eposctl-gui.exe --minimized`。
+卸载时会询问是否一起删除设置和预设，默认保留。
+</details>
+
+<details>
+<summary><b>eposctl 会联网吗？</b></summary>
+
+只为检查更新：每天访问一次 GitHub 的发布页，请求里只有程序名和版本号。有新版本时只提醒，
+不会自动下载或安装。可以在 设置 →“自动检查更新”里关闭。
 </details>
 
 ## 使用说明

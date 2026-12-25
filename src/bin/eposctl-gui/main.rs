@@ -5,7 +5,7 @@
 //! - models without UI: `editor` (driver settings, undo, A/B), `catalog`
 //!   (presets), `config`, `history`, `autoswitch`, `battery`, `meters`;
 //! - background services: `worker` (HID), `foreground`, `hotkeys`, `chatmix`,
-//!   `devswitch`, `tray`;
+//!   `devswitch`, `tray`, `updates`;
 //! - drawing: `widgets`, `motion`, `eq`, `peq`, `icons`, `theme`;
 //! - Windows plumbing: `instance`, `window`, `autostart`, `dialog`, `notify`;
 //! - `official`: the official EPOS Gaming Suite next to eposctl.
@@ -40,6 +40,7 @@ mod peq;
 mod strings;
 mod theme;
 mod tray;
+mod updates;
 mod widgets;
 mod window;
 mod worker;
@@ -51,7 +52,12 @@ fn main() -> eframe::Result {
     if let Some(code) = official::helper_mode() {
         std::process::exit(code);
     }
-    let Some(show_event) = instance::claim() else { return Ok(()) };
+    // `--quit`: the uninstaller closes the copy in the tray, so its file can go.
+    if std::env::args().any(|a| a == instance::QUIT_ARG) {
+        instance::quit_running();
+        return Ok(());
+    }
+    let Some(events) = instance::claim() else { return Ok(()) };
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title("eposctl")
@@ -60,5 +66,5 @@ fn main() -> eframe::Result {
             .with_icon(icons::brand().clone()),
         ..Default::default()
     };
-    eframe::run_native("eposctl", options, Box::new(move |cc| Ok(Box::new(app::App::new(cc, show_event)))))
+    eframe::run_native("eposctl", options, Box::new(move |cc| Ok(Box::new(app::App::new(cc, events)))))
 }

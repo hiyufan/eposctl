@@ -20,12 +20,13 @@ use crate::config::{Autosave, Config, Last};
 use crate::devswitch;
 use crate::editor::Editor;
 use crate::hotkeys::{self, Action};
-use crate::instance::ShowEvent;
+use crate::instance;
 use crate::meters::Meters;
 use crate::mic_tools::MicTools;
 use crate::strings::{Strings, t};
 use crate::theme;
 use crate::tray::{self, Tray};
+use crate::updates::Updates;
 use crate::widgets::Notice;
 use crate::window::Window;
 use crate::worker::{self, Cmd};
@@ -63,6 +64,7 @@ pub struct App {
     mic_tools: MicTools,
     /// The official EPOS Gaming Suite next to eposctl.
     official: crate::official::Official,
+    updates: Updates,
     autostart: bool,
     quitting: bool,
 }
@@ -102,7 +104,7 @@ fn read_with<T>(path: &std::path::Path, parse: impl FnOnce(&str) -> Result<T, St
 }
 
 impl App {
-    pub fn new(cc: &eframe::CreationContext<'_>, show_event: ShowEvent) -> Self {
+    pub fn new(cc: &eframe::CreationContext<'_>, events: instance::Events) -> Self {
         let ctx = &cc.egui_ctx;
         theme::install_fonts(ctx);
         theme::install_style(ctx);
@@ -111,7 +113,7 @@ impl App {
         let wake = ctx.clone();
         let (dev, tx) = worker::spawn(move || wake.request_repaint());
         let flags = Arc::new(tray::Flags::default());
-        show_event.watch(flags.clone(), ctx.clone());
+        events.watch(flags.clone(), ctx.clone());
         let mark = crate::icons::brand();
         let image = egui::ColorImage::from_rgba_unmultiplied([mark.width as usize, mark.height as usize], &mark.rgba);
         let mut app = Self {
@@ -135,6 +137,7 @@ impl App {
             meters: Meters::default(),
             mic_tools: MicTools::default(),
             official: crate::official::Official::default(),
+            updates: Updates::default(),
             autostart: autostart::is_enabled(),
             quitting: false,
         };

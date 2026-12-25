@@ -71,8 +71,8 @@ directly, so you keep every setting without the old app or its background servic
    (or the portable [`eposctl-gui.exe`](https://github.com/hiyufan/eposctl/releases/latest/download/eposctl-gui.exe)).
 2. **The EPOS audio driver** (`EPOS APO`) does the EQ, surround, reverb and noise
    gate. The Gaming Suite installer put it on your system, so if you ever installed
-   the Gaming Suite you have it; the Gaming Suite app itself can stay closed or be
-   uninstalled (uninstalling it also removes the driver). EPOS no longer offers
+   the Gaming Suite you have it. The Gaming Suite app can stay closed, but keep it
+   installed: uninstalling it also removes the driver. EPOS no longer offers
    it for download, so when the driver is missing the eposctl installer offers to
    download the [official Gaming Suite installer](https://github.com/hiyufan/eposctl/releases/tag/epos-gaming-suite-1.12.2) (signed by EPOS,
    unmodified, mirrored here as its licence allows) and run it. Or it can set up
@@ -132,6 +132,15 @@ start" on and let eposctl start with Windows; it puts your settings back.
 
 In `%APPDATA%\eposctl\config.json`. "Start with Windows" adds
 `eposctl-gui.exe --minimized` to `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`.
+The uninstaller asks whether to delete the settings and presets too, and keeps them by default.
+</details>
+
+<details>
+<summary><b>Does eposctl go online?</b></summary>
+
+Only to check for updates: once a day it asks GitHub's releases page, sending nothing
+but the program's name and version. It tells you about a new version and never
+downloads or installs anything by itself. Turn it off in Settings → "Check for updates".
 </details>
 
 ## Using it
