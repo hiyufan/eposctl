@@ -6,6 +6,7 @@ use eposctl::audio::{Endpoint, is_epos};
 use super::super::App;
 use super::per_app::preset_combo;
 use crate::devswitch::Lists;
+use crate::motion;
 use crate::theme;
 use crate::widgets;
 
@@ -26,19 +27,19 @@ impl App {
                 }
                 self.mark_dirty();
             }
-            if !self.cfg.device_switch.enabled {
-                return;
-            }
-            self.devices.refresh_if_stale();
-            let Some(list) = self.devices.get() else {
-                ui.add_space(6.0);
-                return widgets::spinner(ui);
-            };
-            self.pick_default_devices(&list);
-            widgets::spaced_divider(ui, 8.0, 4.0);
-            headset_line(ui, s, &list);
-            ui.add_space(4.0);
-            self.device_choices(ui, &list);
+            let open = self.cfg.device_switch.enabled;
+            motion::reveal(ui, "devices", open, |ui| {
+                self.devices.refresh_if_stale();
+                let Some(list) = self.devices.get() else {
+                    ui.add_space(6.0);
+                    return widgets::spinner(ui);
+                };
+                self.pick_default_devices(&list);
+                widgets::spaced_divider(ui, 8.0, 4.0);
+                headset_line(ui, s, &list);
+                ui.add_space(4.0);
+                self.device_choices(ui, &list);
+            });
         });
     }
 

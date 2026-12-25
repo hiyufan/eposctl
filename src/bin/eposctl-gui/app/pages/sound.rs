@@ -7,6 +7,7 @@ use super::super::{App, EqTarget};
 use crate::catalog::{self, PresetId};
 use crate::config::{CustomPreset, Sound};
 use crate::eq;
+use crate::motion;
 use crate::theme;
 use crate::widgets::{self, Side};
 
@@ -39,14 +40,20 @@ impl App {
             Side::Right => self.preset_list(ui, &sound),
         });
         ui.add_space(theme::CARD_SPACE);
-        if self.view.peq_open && !self.editor.is_comparing() {
+        let peq = self.view.peq_open && !self.editor.is_comparing();
+        motion::reveal(ui, "peq", peq, |ui| {
             self.peq_panel(ui);
             ui.add_space(theme::CARD_SPACE);
-        }
+        });
         let half = (ui.available_width() - theme::GAP) / 2.0;
         widgets::card_pair(ui, half, |side, ui| match side {
             Side::Left => self.surround(ui, &sound),
             Side::Right => self.chat_mix(ui),
+        });
+        let voice = self.cfg.chat_mix.enabled && self.view.voice_open;
+        motion::reveal(ui, "voice apps", voice, |ui| {
+            ui.add_space(theme::CARD_SPACE);
+            widgets::card(ui, |ui| self.voice_apps(ui));
         });
     }
 
@@ -91,15 +98,11 @@ impl App {
         chosen
     }
 
-    /// Saved presets, with overwrite and delete in the context menu.
+    /// Saved presets, with overwrite and delete in a menu.
     fn custom_rows(&self, ui: &mut Ui, sound: &Sound, edits: &mut PresetEdits) {
         let s = self.s();
         for (i, p) in self.cfg.custom_presets.iter().enumerate() {
-            let r = widgets::list_row(ui, &p.name, sound.matches(&p.sound));
-            if r.clicked() {
-                edits.apply = Some(PresetId::Custom(i));
-            }
-            r.context_menu(|ui| {
+            let mut menu = |ui: &mut Ui| {
                 if ui.button(s.overwrite).clicked() {
                     edits.overwrite = Some(i);
                     ui.close();
@@ -108,7 +111,12 @@ impl App {
                     edits.delete = Some(i);
                     ui.close();
                 }
-            });
+            };
+            let row = widgets::list_row_menu(ui, &p.name, sound.matches(&p.sound), &mut menu);
+            row.context_menu(&mut menu);
+            if row.clicked() {
+                edits.apply = Some(PresetId::Custom(i));
+            }
         }
     }
 

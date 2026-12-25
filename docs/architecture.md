@@ -24,7 +24,8 @@ src/
     worker.rs foreground.rs     background threads: HID, foreground window,
     hotkeys.rs chatmix.rs       global hotkeys, volume mixer,
     devswitch.rs tray.rs        default devices, tray icon
-    widgets.rs eq.rs peq.rs     drawing: widgets, the 9-band and parametric editors,
+    widgets.rs motion.rs        drawing: widgets, animation,
+    eq.rs peq.rs                the 9-band and parametric editors,
     icons.rs theme.rs           icons, palette and fonts
     instance.rs window.rs       Windows plumbing
     autostart.rs dialog.rs notify.rs
@@ -77,8 +78,10 @@ egui closures nest fast. Instead of `panel -> horizontal -> with_layout -> ...`:
 - use the layout helpers in `widgets`: `card`, `split_row`, `heading_row`,
   `labeled_row`, `setting_row`, `spaced_divider`, `submit_field`;
 - pick one of a few options with `widgets::segmented`, not a row of buttons;
-  take colours from `theme::Palette` and animation times from
-  `theme::duration`, which is 0 when Windows has animations switched off;
+  take colours from `theme::Palette`;
+- animate with `motion`: `follow` for things that move, `reveal` for parts that
+  open and close. Both stop when Windows has animations switched off; other
+  animation times come from `theme::duration`, which is 0 then;
 - give each panel its own method, and each part of a panel (header actions,
   rows, the add field) its own short method;
 - when a closure cannot change `self` because something is borrowed, collect

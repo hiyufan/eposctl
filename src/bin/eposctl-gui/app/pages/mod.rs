@@ -20,6 +20,7 @@ use eframe::egui::{
 
 use super::App;
 use crate::icons::{self, Icon};
+use crate::motion;
 use crate::strings::Strings;
 use crate::theme;
 use crate::widgets;
@@ -80,6 +81,7 @@ impl App {
         let mut viewport = ui.available_rect_before_wrap();
         viewport.max.x += f32::from(SCROLL_GUTTER);
         let area = egui::ScrollArea::vertical()
+            .id_salt((self.view.page as u8, self.view.settings_tab as u8))
             .auto_shrink([false, false])
             .content_margin(Margin { right: SCROLL_GUTTER, ..Margin::ZERO });
         #[cfg(debug_assertions)]
@@ -89,10 +91,14 @@ impl App {
         };
         ui.scope_builder(UiBuilder::new().max_rect(viewport), |ui| {
             area.show(ui, |ui| {
+                // A new page fades in while rising into place.
+                let entered = motion::entrance(ui, (self.view.page, self.view.settings_tab));
+                ui.multiply_opacity(entered);
+                ui.add_space(10.0 * (1.0 - entered));
                 match self.view.page {
                     Page::Sound => self.page_sound(ui),
                     Page::Mic => self.page_mic(ui, d),
-                    Page::Device => self.page_device(ui, d),
+                    Page::Device => self.page_device(ui, d, entered),
                     Page::Settings => self.page_settings(ui),
                 }
                 ui.add_space(theme::SECTION_GAP);
@@ -130,12 +136,19 @@ impl App {
         ui.add_space(theme::GAP);
 
         ui.spacing_mut().item_spacing.y = 2.0;
-        for (page, icon) in [
+        let pages = [
             (Page::Sound, Icon::Sound),
             (Page::Mic, Icon::Mic),
             (Page::Device, Icon::Device),
             (Page::Settings, Icon::Settings),
-        ] {
+        ];
+        // One highlight that slides to the selected page.
+        let index = pages.iter().position(|(p, _)| *p == self.view.page).unwrap_or_default();
+        let at = motion::follow(ui, ui.scope_id().with("selected page"), index as f32, 1.0, false);
+        let first = Rect::from_min_size(ui.cursor().min, vec2(ui.available_width(), NAV_ROW_H));
+        let highlight = first.translate(vec2(0.0, at * (NAV_ROW_H + 2.0)));
+        ui.painter().rect_filled(highlight, CornerRadius::same(theme::R_SMALL), colors.pressed);
+        for (page, icon) in pages {
             if nav_item(ui, icon, page.label(s), self.view.page == page) {
                 self.go_to(page);
             }
@@ -230,19 +243,18 @@ fn apo_missing_text(ui: &mut Ui, s: &Strings) {
     });
 }
 
-/// One entry of the sidebar. True when clicked.
+const NAV_ROW_H: f32 = 34.0;
+
+/// One entry of the sidebar, over the highlight. True when clicked.
 fn nav_item(ui: &mut Ui, icon: Icon, label: &str, selected: bool) -> bool {
     const R: u8 = theme::R_SMALL;
     let colors = theme::colors(ui);
-    let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 34.0), Sense::click());
-    let hot = ui.ctx().animate_bool_responsive(resp.id, resp.hovered());
-    let (fill, icon_color) = if selected {
-        (colors.pressed, colors.tint)
-    } else {
-        (colors.sidebar.lerp_to_gamma(colors.pressed, hot * 0.5), colors.secondary)
-    };
+    let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), NAV_ROW_H), Sense::click());
+    let hot = ui.ctx().animate_bool_responsive(resp.id, resp.hovered() && !selected);
+    let chosen = ui.ctx().animate_bool_responsive(resp.id.with("chosen"), selected);
+    let icon_color = colors.secondary.lerp_to_gamma(colors.tint, chosen);
     let p = ui.painter();
-    p.rect_filled(rect, CornerRadius::same(R), fill);
+    p.rect_filled(rect, CornerRadius::same(R), colors.pressed.gamma_multiply(hot * 0.5));
     if resp.has_focus() {
         let ring = Stroke::new(2.0, colors.tint.gamma_multiply(0.7));
         p.rect_stroke(rect.expand(1.0), CornerRadius::same(R + 1), ring, egui::StrokeKind::Outside);

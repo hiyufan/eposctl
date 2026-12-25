@@ -6,7 +6,7 @@
 //!   (presets), `config`, `history`, `autoswitch`, `battery`, `meters`;
 //! - background services: `worker` (HID), `foreground`, `hotkeys`, `chatmix`,
 //!   `devswitch`, `tray`;
-//! - drawing: `widgets`, `eq`, `peq`, `icons`, `theme`;
+//! - drawing: `widgets`, `motion`, `eq`, `peq`, `icons`, `theme`;
 //! - Windows plumbing: `instance`, `window`, `autostart`, `dialog`, `notify`;
 //! - `official`: the official EPOS Gaming Suite next to eposctl.
 
@@ -33,6 +33,7 @@ mod instance;
 mod meters;
 mod mic_calibration;
 mod mic_tools;
+mod motion;
 mod notify;
 mod official;
 mod peq;

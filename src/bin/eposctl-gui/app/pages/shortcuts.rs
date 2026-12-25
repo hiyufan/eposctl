@@ -4,6 +4,7 @@ use eframe::egui::{RichText, Ui};
 
 use super::super::App;
 use crate::hotkeys::Action;
+use crate::motion;
 use crate::theme;
 use crate::widgets;
 
@@ -17,24 +18,24 @@ impl App {
                 self.view.recording = None;
                 self.mark_dirty();
             }
-            if !self.cfg.hotkeys.enabled {
-                return;
-            }
-            widgets::spaced_divider(ui, 8.0, 4.0);
-            let rows = [
-                (Action::NextPreset, s.hk_next),
-                (Action::PrevPreset, s.hk_prev),
-                (Action::ToggleSurround, s.hk_surround),
-                (Action::MixVoice, s.hk_mix_voice),
-                (Action::MixGame, s.hk_mix_game),
-            ];
-            for (a, label) in rows {
-                widgets::labeled_row(ui, label, |ui| self.hotkey_button(ui, a));
-            }
-            if self.view.recording.is_some() {
-                ui.add_space(4.0);
-                widgets::desc(ui, s.hk_record_hint);
-            }
+            let open = self.cfg.hotkeys.enabled;
+            motion::reveal(ui, "hotkeys", open, |ui| {
+                widgets::spaced_divider(ui, 8.0, 4.0);
+                let rows = [
+                    (Action::NextPreset, s.hk_next),
+                    (Action::PrevPreset, s.hk_prev),
+                    (Action::ToggleSurround, s.hk_surround),
+                    (Action::MixVoice, s.hk_mix_voice),
+                    (Action::MixGame, s.hk_mix_game),
+                ];
+                for (a, label) in rows {
+                    widgets::labeled_row(ui, label, |ui| self.hotkey_button(ui, a));
+                }
+                if self.view.recording.is_some() {
+                    ui.add_space(4.0);
+                    widgets::desc(ui, s.hk_record_hint);
+                }
+            });
         });
     }
 

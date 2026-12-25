@@ -37,8 +37,20 @@ impl App {
         let gate = self.editor.settings().map(eposctl::apo::Settings::noise_gate);
         let half = (ui.available_width() - theme::GAP) / 2.0;
         widgets::card_pair(ui, half, |side, ui| match side {
-            Side::Left => self.mic_input_tools(ui, &mic),
-            Side::Right => self.mic_processing(ui, d, gate),
+            Side::Left => {
+                self.mic_input(ui, &mic);
+                if let Some(gate) = gate {
+                    widgets::spaced_divider(ui, 6.0, 6.0);
+                    self.noise_gate(ui, gate);
+                }
+            }
+            Side::Right => {
+                self.sidetone(ui, d);
+                if let Some(level) = d.noise_reduction.filter(|_| d.linked == Some(true)) {
+                    widgets::spaced_divider(ui, 6.0, 6.0);
+                    self.noise_reduction(ui, level);
+                }
+            }
         });
         ui.add_space(theme::CARD_SPACE);
         if gate.is_some() {
@@ -46,28 +58,12 @@ impl App {
         } else {
             widgets::desc(ui, self.s().mic_apo_needed);
         }
-    }
-
-    /// Setting the level: volume with the meter, calibration, and a test.
-    fn mic_input_tools(&mut self, ui: &mut Ui, mic: &MicStatus) {
-        self.mic_input(ui, mic);
-        widgets::spaced_divider(ui, 8.0, 8.0);
-        self.mic_calibration(ui, mic);
-        widgets::spaced_divider(ui, 8.0, 8.0);
-        self.mic_test(ui, mic);
-    }
-
-    /// What the headset and the driver do with the voice.
-    fn mic_processing(&mut self, ui: &mut Ui, d: &DevState, gate: Option<f32>) {
-        self.sidetone(ui, d);
-        if let Some(level) = d.noise_reduction.filter(|_| d.linked == Some(true)) {
-            widgets::spaced_divider(ui, 8.0, 8.0);
-            self.noise_reduction(ui, level);
-        }
-        if let Some(gate) = gate {
-            widgets::spaced_divider(ui, 8.0, 8.0);
-            self.noise_gate(ui, gate);
-        }
+        ui.add_space(theme::CARD_SPACE);
+        // Used now and then, so below what is adjusted by ear.
+        widgets::card_pair(ui, half, |side, ui| match side {
+            Side::Left => self.mic_calibration(ui, &mic),
+            Side::Right => self.mic_test(ui, &mic),
+        });
     }
 
     fn mic_input(&mut self, ui: &mut Ui, mic: &MicStatus) {
@@ -228,7 +224,7 @@ impl App {
         let mut g = self.editor.settings().map(eposctl::apo::Settings::mic_eq).unwrap_or_default();
         let bands = self.meters.bands;
         let levels = self.editor.is_metering().then_some(&bands[..]);
-        if eq::editor(ui, "mic", &mut g, 230.0, levels) {
+        if eq::editor(ui, "mic", &mut g, 200.0, levels) {
             self.apply(|st| st.set_mic_eq(&g));
         }
         self.eq_notice_line(ui, EqTarget::Mic);

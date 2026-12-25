@@ -4,6 +4,7 @@ use eframe::egui::{RichText, Ui};
 
 use super::super::App;
 use super::exe_input;
+use crate::motion;
 use crate::theme;
 use crate::widgets;
 
@@ -20,13 +21,7 @@ impl App {
         }
         ui.add_space(12.0);
         self.mix_balance(ui, on);
-        if !on {
-            return;
-        }
-        widgets::disclosure(ui, s.mix_apps, &mut self.view.voice_open);
-        if self.view.voice_open {
-            self.voice_apps(ui);
-        }
+        motion::reveal(ui, "voice row", on, |ui| widgets::disclosure(ui, s.mix_apps, &mut self.view.voice_open));
     }
 
     fn mix_balance(&mut self, ui: &mut Ui, enabled: bool) {
@@ -59,8 +54,10 @@ impl App {
     }
 
     /// The voice chat programs, removable, and a field to add one.
-    fn voice_apps(&mut self, ui: &mut Ui) {
+    pub(super) fn voice_apps(&mut self, ui: &mut Ui) {
         let s = self.s();
+        widgets::heading(ui, s.mix_apps);
+        ui.add_space(6.0);
         let mut remove = None;
         ui.horizontal_wrapped(|ui| {
             for (i, app) in self.cfg.chat_mix.voice_apps.iter().enumerate() {

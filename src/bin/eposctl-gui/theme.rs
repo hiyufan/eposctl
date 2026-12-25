@@ -23,7 +23,7 @@ pub const R_SMALL: u8 = 8;
 pub const R_CARD: u8 = 14;
 /// Reaction to the pointer (hover, press).
 pub const QUICK: f32 = 0.1;
-/// Something moving from one place to another (switch, segmented control).
+/// Something opening, closing or appearing. Things that move use `motion`.
 pub const MOVE: f32 = 0.22;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -251,10 +251,15 @@ fn visuals(theme: egui::Theme) -> egui::Visuals {
     v
 }
 
+/// Windows is set to show animations.
+pub fn animations() -> bool {
+    static ANIMATE: OnceLock<bool> = OnceLock::new();
+    *ANIMATE.get_or_init(crate::window::animations_enabled)
+}
+
 /// `seconds`, or 0 when Windows is set to show no animations.
 pub fn duration(seconds: f32) -> f32 {
-    static ANIMATE: OnceLock<bool> = OnceLock::new();
-    if *ANIMATE.get_or_init(crate::window::animations_enabled) { seconds } else { 0.0 }
+    if animations() { seconds } else { 0.0 }
 }
 
 pub fn install_style(ctx: &egui::Context) {

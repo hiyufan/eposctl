@@ -6,6 +6,7 @@ use super::super::App;
 use super::exe_input;
 use crate::catalog;
 use crate::config::AppRule;
+use crate::motion;
 use crate::widgets;
 
 /// What the rule list asked for this frame.
@@ -66,16 +67,16 @@ impl App {
                 self.auto.restart();
                 self.mark_dirty();
             }
-            if !self.cfg.auto.enabled {
-                return;
-            }
-            widgets::spaced_divider(ui, 8.0, 4.0);
-            let choices = catalog::rule_choices(s, &self.cfg.custom_presets);
-            self.default_rule(ui, &choices);
-            let mut edits = self.rule_list(ui, &choices);
-            widgets::spaced_divider(ui, 8.0, 10.0);
-            edits.add = self.add_rule(ui);
-            self.apply_rule_edits(edits, &choices);
+            let open = self.cfg.auto.enabled;
+            motion::reveal(ui, "rules", open, |ui| {
+                widgets::spaced_divider(ui, 8.0, 4.0);
+                let choices = catalog::rule_choices(s, &self.cfg.custom_presets);
+                self.default_rule(ui, &choices);
+                let mut edits = self.rule_list(ui, &choices);
+                widgets::spaced_divider(ui, 8.0, 10.0);
+                edits.add = self.add_rule(ui);
+                self.apply_rule_edits(edits, &choices);
+            });
         });
     }
 

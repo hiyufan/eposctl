@@ -11,11 +11,11 @@ use crate::widgets::{self, Side};
 use crate::worker::{Cmd, DevState};
 
 impl App {
-    pub(super) fn page_device(&mut self, ui: &mut Ui, d: &DevState) {
+    pub(super) fn page_device(&mut self, ui: &mut Ui, d: &DevState, entered: f32) {
         let rows = self.device_rows(d, theme::colors(ui));
         let details = ui.available_width() * 0.6;
         widgets::card_pair(ui, details, |side, ui| match side {
-            Side::Left => self.device_battery(ui, d),
+            Side::Left => self.device_battery(ui, d, entered),
             Side::Right => {
                 for (i, (label, value, color)) in rows.iter().enumerate() {
                     if i > 0 {
@@ -27,8 +27,8 @@ impl App {
         });
     }
 
-    /// The headset inside a ring that shows its battery.
-    fn device_battery(&self, ui: &mut Ui, d: &DevState) {
+    /// The headset inside a ring that shows its battery, filling as the page enters.
+    fn device_battery(&self, ui: &mut Ui, d: &DevState, entered: f32) {
         const RING: f32 = 148.0;
         let s = self.s();
         let colors = theme::colors(ui);
@@ -43,7 +43,7 @@ impl App {
                     11..=20 => colors.warn,
                     _ => colors.good,
                 };
-                let sweep = TAU * f32::from(level.min(100)) / 100.0;
+                let sweep = TAU * f32::from(level.min(100)) / 100.0 * entered;
                 icons::arc(p, c, r, -FRAC_PI_2, sweep - FRAC_PI_2, Stroke::new(9.0, color));
             }
             let icon = Rect::from_center_size(c - vec2(0.0, 18.0), vec2(34.0, 34.0));

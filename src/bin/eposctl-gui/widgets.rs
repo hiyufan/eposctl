@@ -5,6 +5,7 @@ use eframe::egui::{
     StrokeKind, Ui, pos2, vec2,
 };
 
+use crate::motion;
 use crate::theme;
 
 /// The surface used for grouped controls.
@@ -12,6 +13,7 @@ pub fn panel(ui: &Ui) -> Frame {
     let colors = theme::colors(ui);
     Frame::new()
         .fill(colors.panel)
+        .shadow(egui::epaint::Shadow { offset: [0, 1], blur: 3, spread: 0, color: Color32::from_black_alpha(14) })
         .corner_radius(CornerRadius::same(theme::R_CARD))
         .inner_margin(Margin::symmetric(20, 16))
 }
@@ -45,7 +47,7 @@ pub fn card_pair(ui: &mut Ui, right: f32, mut add: impl FnMut(Side, &mut Ui)) {
     }
     let split = full.right() - right;
     let id = ui.next_auto_id().with("card_pair");
-    // Contents set the height, so the shorter card learns it a frame later.
+    // Contents set the height, so the shorter card learns it a pass later.
     let shared: f32 = ui.data(|d| d.get_temp(id)).unwrap_or_default();
     let mut tallest = 0.0f32;
     let mut used = Rect::NOTHING;
@@ -61,7 +63,13 @@ pub fn card_pair(ui: &mut Ui, right: f32, mut add: impl FnMut(Side, &mut Ui)) {
     }
     if (tallest - shared).abs() > 0.5 {
         ui.data_mut(|d| d.insert_temp(id, tallest));
-        ui.ctx().request_repaint();
+        if shared == 0.0 {
+            // First time here: lay out again now, so uneven cards are never seen.
+            ui.ctx().request_discard("card_pair height");
+        } else {
+            // Contents that unfold change it every frame; one frame late is fine.
+            ui.ctx().request_repaint();
+        }
     }
     ui.advance_cursor_after_rect(used);
 }
@@ -183,14 +191,43 @@ fn knob(ui: &Ui, centre: egui::Pos2, radius: f32, color: Color32) {
     ui.painter().circle(centre, radius, color, edge);
 }
 
+/// `list_row` with a menu: on the three dots that take the check mark's place
+/// under the pointer, while the caller puts
+/// the same one on a right click.
+pub fn list_row_menu(ui: &mut Ui, text: &str, selected: bool, menu: impl FnOnce(&mut Ui)) -> Response {
+    let rect = Rect::from_min_size(ui.cursor().min, vec2(ui.available_width(), LIST_ROW_H));
+    let dots = Rect::from_center_size(pos2(rect.right() - 6.0, rect.center().y), vec2(28.0, LIST_ROW_H));
+    let id = ui.scope_id().with(("row menu", rect.top() as i32));
+    let used = ui.data(|d| d.get_temp::<bool>(id)).unwrap_or_default();
+    let show = used || ui.rect_contains_pointer(rect.union(dots));
+    let row = list_row_marked(ui, text, selected, selected && !show);
+    let button = ui.interact(dots, id, Sense::click());
+    if show {
+        let colors = theme::colors(ui);
+        let color = if button.hovered() { colors.text } else { colors.secondary };
+        paint_dots(ui, dots.center(), color);
+        pointing_hand(ui, &button);
+    }
+    let on_button = egui::Popup::menu(&button).show(|ui| menu_contents(ui, menu));
+    // Stay visible while the menu is open or the keyboard is on it.
+    let used = on_button.is_some() || button.has_focus();
+    ui.data_mut(|d| d.insert_temp(id, used));
+    row
+}
+
 /// A line of a pick-one list, with a check mark on the current choice.
 pub fn list_row(ui: &mut Ui, text: &str, selected: bool) -> Response {
+    list_row_marked(ui, text, selected, selected)
+}
+
+fn list_row_marked(ui: &mut Ui, text: &str, selected: bool, mark: bool) -> Response {
     let colors = theme::colors(ui);
     let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), LIST_ROW_H), Sense::click());
     // Text lines up with the captions; the highlight reaches past it.
     let row = rect.expand2(vec2(10.0, 0.0));
-    let rest = if selected { colors.accent_dim } else { colors.panel };
-    let on = if selected { colors.accent_dim } else { colors.raised };
+    let chosen = ui.ctx().animate_bool_responsive(resp.id.with("chosen"), selected);
+    let rest = colors.panel.lerp_to_gamma(colors.accent_dim, chosen);
+    let on = colors.raised.lerp_to_gamma(colors.accent_dim, chosen);
     let (visual, fill) = button_look(ui, &resp, row, [rest, on, colors.hover]);
     ui.painter().rect_filled(visual, CornerRadius::same(theme::R_SMALL), fill);
     let fg = if selected { colors.tint } else { colors.text };
@@ -203,9 +240,15 @@ pub fn list_row(ui: &mut Ui, text: &str, selected: bool) -> Response {
         egui::TextStyle::Body,
     );
     ui.painter().galley(pos2(rect.left(), rect.center().y - galley.size().y / 2.0), galley, fg);
-    if selected {
+    // The check mark is drawn stroke by stroke, like a pen would.
+    let pen = ui.ctx().animate_bool_with_time(resp.id.with("mark"), mark, theme::duration(theme::MOVE));
+    if mark && pen > 0.0 {
         let c = pos2(rect.right() - 6.0, rect.center().y);
-        let mark = vec![c + vec2(-5.0, 0.0), c + vec2(-1.5, 3.5), c + vec2(5.0, -4.0)];
+        let [start, corner, end] = [vec2(-5.0, 0.0), vec2(-1.5, 3.5), vec2(5.0, -4.0)].map(|v| c + v);
+        let mut mark = vec![start, start.lerp(corner, (pen * 3.0).min(1.0))];
+        if pen > 1.0 / 3.0 {
+            mark.push(corner.lerp(end, (pen * 3.0 - 1.0) / 2.0));
+        }
         ui.painter().line(mark, Stroke::new(1.8, colors.tint));
     }
     focus_ring(ui, &resp, row, theme::R_SMALL);
@@ -247,15 +290,21 @@ pub fn more_menu(ui: &mut Ui, add: impl FnOnce(&mut Ui)) {
     let (rect, resp) = ui.allocate_exact_size(vec2(1.0, 1.0) * theme::CONTROL_HEIGHT, Sense::click());
     let (visual, fill) = button_look(ui, &resp, rect, [colors.raised, colors.hover, colors.pressed]);
     ui.painter().rect_filled(visual, CornerRadius::same(theme::R_SMALL), fill);
-    for dx in [-5.0, 0.0, 5.0] {
-        ui.painter().circle_filled(rect.center() + vec2(dx, 0.0), 1.5, colors.text);
-    }
+    paint_dots(ui, rect.center(), colors.text);
     focus_ring(ui, &resp, rect, theme::R_SMALL);
     pointing_hand(ui, &resp);
-    egui::Popup::menu(&resp).show(|ui| {
-        ui.set_min_width(140.0);
-        add(ui);
-    });
+    egui::Popup::menu(&resp).show(|ui| menu_contents(ui, add));
+}
+
+fn paint_dots(ui: &Ui, centre: egui::Pos2, color: Color32) {
+    for dx in [-5.0, 0.0, 5.0] {
+        ui.painter().circle_filled(centre + vec2(dx, 0.0), 1.5, color);
+    }
+}
+
+fn menu_contents(ui: &mut Ui, add: impl FnOnce(&mut Ui)) {
+    ui.set_min_width(140.0);
+    add(ui);
 }
 
 /// Lightweight action button for secondary controls.
@@ -347,8 +396,7 @@ pub fn segmented<T: Copy + PartialEq>(ui: &mut Ui, current: T, segments: &[Segme
     let selected = segments.iter().position(|s| s.value == current);
     if let Some(i) = selected {
         // The selection slides to its new place instead of jumping.
-        let time = theme::duration(theme::MOVE);
-        let thumb = cell(ui.ctx().animate_value_with_time(group.id.with("thumb"), i as f32, time));
+        let thumb = cell(motion::follow(ui, group.id.with("thumb"), i as f32, 1.0, false));
         lift(ui, thumb, theme::R_SMALL - 2);
         ui.painter().rect_filled(thumb, CornerRadius::same(theme::R_SMALL - 2), colors.thumb);
     }
@@ -399,13 +447,19 @@ pub fn switch(ui: &mut Ui, on: &mut bool, enabled: bool) -> Response {
         *on = !*on;
         resp.mark_changed();
     }
-    let ease = egui::emath::easing::cubic_out;
-    let t = ui.ctx().animate_bool_with_time_and_easing(resp.id, *on, theme::duration(theme::MOVE), ease);
+    let t = motion::follow(ui, resp.id.with("on"), f32::from(u8::from(*on)), 1.0, false).clamp(0.0, 1.0);
     let pill = Rect::from_center_size(rect.center(), vec2(42.0, 25.0));
     let track = if enabled { colors.track.lerp_to_gamma(colors.accent, t) } else { colors.raised };
     ui.painter().rect_filled(pill, CornerRadius::same(13), track);
-    let x = egui::lerp((pill.left() + 12.5)..=(pill.right() - 12.5), t);
-    knob(ui, pos2(x, pill.center().y), 10.5, if enabled { Color32::WHITE } else { colors.panel });
+    // Pressed, the knob stretches towards the side it is about to move to.
+    let press = ui.ctx().animate_bool_responsive(resp.id.with("press"), resp.is_pointer_button_down_on());
+    let size = vec2(21.0 + 5.0 * press, 21.0);
+    let x = egui::lerp((pill.left() + 2.0 + size.x / 2.0)..=(pill.right() - 2.0 - size.x / 2.0), t);
+    let knob = Rect::from_center_size(pos2(x, pill.center().y), size);
+    lift(ui, knob, 10);
+    let edge = Stroke::new(0.5, Color32::from_black_alpha(40));
+    let fill = if enabled { Color32::WHITE } else { colors.panel };
+    ui.painter().rect(knob, CornerRadius::same(10), fill, edge, StrokeKind::Middle);
     focus_ring(ui, &resp, pill, 13);
     if enabled {
         pointing_hand(ui, &resp);
@@ -429,7 +483,10 @@ pub fn slider_from(ui: &mut Ui, value: &mut f32, origin: f32, enabled: bool) -> 
         resp.mark_changed();
     }
     let x_of = |v: f32| egui::lerp(rail.left()..=rail.right(), v.clamp(0.0, 1.0));
-    let (x, from) = (x_of(*value), x_of(origin));
+    // Under the pointer the knob follows exactly; a preset makes it glide.
+    let held = resp.dragged() || resp.is_pointer_button_down_on();
+    let shown = motion::follow(ui, resp.id.with("value"), *value, 1.0, held);
+    let (x, from) = (x_of(shown), x_of(origin));
     let full = Rect::from_x_y_ranges(rect.x_range(), rail.y_range());
     ui.painter().rect_filled(full, CornerRadius::same(2), if enabled { colors.track } else { colors.raised });
     if enabled {
@@ -438,8 +495,7 @@ pub fn slider_from(ui: &mut Ui, value: &mut f32, origin: f32, enabled: bool) -> 
         let fill = Rect::from_x_y_ranges(from.min(x)..=from.max(x), rail.y_range());
         ui.painter().rect_filled(fill, CornerRadius::same(2), colors.accent);
     }
-    let active = resp.dragged() || resp.is_pointer_button_down_on();
-    let grow = ui.ctx().animate_bool_responsive(resp.id.with("grow"), enabled && active);
+    let grow = ui.ctx().animate_bool_responsive(resp.id.with("grow"), enabled && held);
     let centre = pos2(x, rail.center().y);
     knob(ui, centre, KNOB + grow, if enabled { Color32::WHITE } else { colors.thumb });
     if resp.has_focus() {

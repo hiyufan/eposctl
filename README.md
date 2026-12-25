@@ -144,7 +144,8 @@ In `%APPDATA%\eposctl\config.json`. "Start with Windows" adds
   by 0.5 dB (Shift: 1 dB). Ctrl+Z / Ctrl+Y undo and redo.
 - **Compare to before** switches between the current sound and the sound when
   you last picked a preset.
-- **Your presets**: right-click one to overwrite or delete it.
+- **Your presets**: point at one and click **⋯** (or right-click it) to overwrite
+  or delete it.
 - **Presets per program**: add a rule for a program (pick it from the recently
   used list or type `game.exe`) and the preset changes when it comes to the front.
   Other programs get the "other programs" preset, or nothing changes. Changes
@@ -159,7 +160,7 @@ In `%APPDATA%\eposctl\config.json`. "Start with Windows" adds
 - **Game / voice balance**: left makes the game louder, right makes voice chat
   louder. Volumes you set by hand stay in proportion, and turning it off puts
   them back. Two hotkeys can nudge it.
-- **EQ files**: "Import" next to either EQ loads `ParametricEQ.txt`,
+- **EQ files**: "Import" (in the **⋯** menu of the sound EQ, next to the mic EQ) loads `ParametricEQ.txt`,
   `GraphicEQ.txt` or an AutoEQ CSV. The curve is read at the nine band centres
   (62.5 Hz to 16 kHz, one octave apart) and shifted to fit ±6 dB; the preamp is
   ignored.

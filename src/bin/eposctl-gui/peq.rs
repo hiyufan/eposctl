@@ -226,7 +226,8 @@ pub fn table(ui: &mut Ui, s: &Strings, peq: &mut Peq) -> Changed {
     let mut out = Changed::default();
     let mut remove = None;
     egui::Grid::new("peq_bands").num_columns(7).spacing(vec2(10.0, 6.0)).show(ui, |ui| {
-        for h in ["", s.peq_type, s.peq_freq, s.peq_gain, "Q", "", ""] {
+        let titles = ["", s.peq_type, s.peq_freq, s.peq_gain, "Q", "", ""];
+        for h in titles.into_iter().filter(|_| !peq.bands.is_empty()) {
             ui.label(egui::RichText::new(h).font(theme::font(12.0)).color(colors.subdued));
         }
         ui.end_row();
