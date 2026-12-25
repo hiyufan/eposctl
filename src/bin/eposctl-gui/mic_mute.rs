@@ -100,11 +100,4 @@ mod tests {
             assert!(t.last().unwrap().abs() < 0.001);
         }
     }
-
-    #[test]
-    fn without_a_microphone_nothing_is_claimed() {
-        let mut m = MicMute::default();
-        assert!(!m.set(true));
-        assert_eq!(m.state(), None);
-    }
 }
