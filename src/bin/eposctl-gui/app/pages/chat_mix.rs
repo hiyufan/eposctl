@@ -43,7 +43,7 @@ impl App {
             .horizontal(|ui| {
                 ui.label(RichText::new(s.mix_game).color(theme::colors(ui).secondary));
                 let label_w = 48.0;
-                let size = vec2((ui.available_width() - label_w).max(80.0), 26.0);
+                let size = vec2((ui.available_width() - label_w).max(80.0), theme::CONTROL_HEIGHT);
                 let changed = ui.allocate_ui(size, |ui| balance_slider(ui, b)).inner;
                 ui.label(RichText::new(s.mix_voice).color(theme::colors(ui).secondary));
                 changed
@@ -92,7 +92,7 @@ impl App {
 /// The balance as a 0..1 slider; the new balance (-1..1) when moved.
 fn balance_slider(ui: &mut Ui, balance: f32) -> Option<f32> {
     let mut v = (balance + 1.0) / 2.0;
-    let r = widgets::slider(ui, &mut v, true);
+    let r = widgets::slider_from(ui, &mut v, 0.5, true);
     if r.double_clicked() {
         return Some(0.0);
     }

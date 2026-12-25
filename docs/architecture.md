@@ -76,6 +76,9 @@ egui closures nest fast. Instead of `panel -> horizontal -> with_layout -> ...`:
 
 - use the layout helpers in `widgets`: `card`, `split_row`, `heading_row`,
   `labeled_row`, `setting_row`, `spaced_divider`, `submit_field`;
+- pick one of a few options with `widgets::segmented`, not a row of buttons;
+  take colours from `theme::Palette` and animation times from
+  `theme::duration`, which is 0 when Windows has animations switched off;
 - give each panel its own method, and each part of a panel (header actions,
   rows, the add field) its own short method;
 - when a closure cannot change `self` because something is borrowed, collect

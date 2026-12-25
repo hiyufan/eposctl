@@ -213,10 +213,10 @@ impl eframe::App for App {
 
         let colors = theme::colors(ui);
         egui::Panel::left("nav")
-            .exact_size(172.0)
+            .exact_size(theme::SIDEBAR_WIDTH)
             .resizable(false)
             .show_separator_line(false)
-            .frame(Frame::new().fill(colors.sidebar).inner_margin(Margin::symmetric(12, 20)))
+            .frame(Frame::new().fill(colors.sidebar).inner_margin(Margin::symmetric(12, 18)))
             .show(ui, |ui| self.nav(ui));
 
         let margin = Margin { left: 24, right: 24, top: 24, bottom: 0 };
@@ -227,7 +227,7 @@ impl eframe::App for App {
             ui.scope_builder(UiBuilder::new().max_rect(content), |ui| {
                 ui.set_width(content.width());
                 self.header(ui, &d);
-                ui.add_space(theme::SECTION_GAP);
+                ui.add_space(theme::GAP);
                 self.page(ui, &d);
             });
         });

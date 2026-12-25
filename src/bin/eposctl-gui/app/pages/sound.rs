@@ -53,13 +53,13 @@ impl App {
         let mut edits = PresetEdits::default();
         for (label, game) in [(s.sound_factory_presets, false), (s.sound_game_presets, true)] {
             let chosen = ui.horizontal_wrapped(|ui| {
-                ui.allocate_ui(eframe::egui::vec2(68.0, 20.0), |ui| widgets::desc(ui, label));
+                ui.allocate_ui(eframe::egui::vec2(60.0, 20.0), |ui| widgets::desc(ui, label));
                 self.factory_chips(ui, sound, game)
             });
             edits.apply = chosen.inner.or(edits.apply);
         }
         if !self.cfg.custom_presets.is_empty() || self.view.naming.is_some() {
-            widgets::divider(ui);
+            widgets::spaced_divider(ui, 4.0, 4.0);
             ui.horizontal_wrapped(|ui| {
                 self.custom_chips(ui, sound, &mut edits);
                 self.save_preset_field(ui, sound);
@@ -160,7 +160,7 @@ impl App {
             });
             self.eq_notice_line(ui, EqTarget::Speaker);
             widgets::desc(ui, s.eq_hint);
-            widgets::divider(ui);
+            ui.add_space(6.0);
             ui.horizontal_wrapped(|ui| self.speaker_eq_actions(ui));
         });
     }

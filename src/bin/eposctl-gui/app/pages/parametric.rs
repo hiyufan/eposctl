@@ -12,7 +12,7 @@ use super::super::{App, read_with};
 use crate::config::{PeqConfig, PeqOutput};
 use crate::dialog;
 use crate::peq::{self, Changed};
-use crate::widgets::{self, Notice};
+use crate::widgets::{self, Notice, Segment};
 
 /// The `Device:` word for Equalizer APO that selects the EPOS playback device.
 fn epos_render_word() -> Option<String> {
@@ -81,14 +81,13 @@ impl App {
         }
         ui.add_space(8.0);
         let has_apo = self.view.eqapo_installed;
-        let r = widgets::ghost_toggle(ui, s.peq_out_apo, has_apo, cfg.output == PeqOutput::EqApo);
-        let r = if has_apo { r } else { r.on_disabled_hover_text(s.peq_apo_missing) };
-        if r.clicked() && has_apo {
-            cfg.output = PeqOutput::EqApo;
-        }
         let has_epos = self.editor.settings().is_some();
-        if widgets::ghost_toggle(ui, s.peq_out_epos, has_epos, cfg.output == PeqOutput::Epos).clicked() && has_epos {
-            cfg.output = PeqOutput::Epos;
+        let choices = [
+            Segment::new(PeqOutput::Epos, s.peq_out_epos).available(has_epos, s.apo_missing_title),
+            Segment::new(PeqOutput::EqApo, s.peq_out_apo).available(has_apo, s.peq_apo_missing),
+        ];
+        if let Some(output) = widgets::segmented(ui, cfg.output, &choices) {
+            cfg.output = output;
         }
         changed
     }

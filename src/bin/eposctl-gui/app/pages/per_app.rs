@@ -31,14 +31,17 @@ pub(super) fn preset_combo(
         None => none.unwrap_or_default().to_owned(),
         Some(v) => choices.iter().find(|(k, _)| k == v).map_or_else(|| missing.to_owned(), |(_, l)| l.clone()),
     };
-    eframe::egui::ComboBox::from_id_salt(id).selected_text(text).width(150.0).show_ui(ui, |ui| {
-        if let Some(n) = none {
-            ui.selectable_value(value, None, n);
-        }
-        for (k, l) in choices {
-            ui.selectable_value(value, Some(k.clone()), l);
-        }
-    });
+    eframe::egui::ComboBox::from_id_salt(id).selected_text(text).width(150.0).icon(widgets::chevrons).show_ui(
+        ui,
+        |ui| {
+            if let Some(n) = none {
+                ui.selectable_value(value, None, n);
+            }
+            for (k, l) in choices {
+                ui.selectable_value(value, Some(k.clone()), l);
+            }
+        },
+    );
     *value != before
 }
 

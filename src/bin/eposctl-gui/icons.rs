@@ -70,14 +70,13 @@ pub fn paint(p: &Painter, rect: Rect, icon: Icon, color: Color32) {
             }
         }
         Icon::Settings => {
-            // Gear: ring with eight teeth.
+            // Gear: a heavy ring with eight teeth, still legible at 15 px.
             let c = at(10.0, 10.0);
-            p.circle_stroke(c, 5.0 * k, s);
-            p.circle_stroke(c, 2.0 * k, s);
+            p.circle_stroke(c, 5.0 * k, Stroke::new(2.8 * k, color));
             for i in 0..8 {
                 let a = i as f32 * TAU / 8.0;
                 let d = vec2(a.cos(), a.sin());
-                p.line_segment([c + d * 5.0 * k, c + d * 8.0 * k], Stroke::new(2.4 * k.max(1.0), color));
+                p.line_segment([c + d * 6.0 * k, c + d * 8.8 * k], Stroke::new(2.6 * k, color));
             }
         }
     }

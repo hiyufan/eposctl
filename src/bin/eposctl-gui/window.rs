@@ -46,3 +46,12 @@ impl Window {
         !self.hidden && !ctx.input(|i| i.viewport().minimized.unwrap_or(false))
     }
 }
+
+/// The "Animation effects" switch in the Windows accessibility settings.
+pub fn animations_enabled() -> bool {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{SPI_GETCLIENTAREAANIMATION, SystemParametersInfoW};
+    let mut on = 1i32;
+    // SAFETY: this query writes one BOOL to the pointer, which is a valid i32.
+    let ok = unsafe { SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, (&raw mut on).cast(), 0) };
+    ok == 0 || on != 0
+}

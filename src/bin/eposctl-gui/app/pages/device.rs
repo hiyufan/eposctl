@@ -39,7 +39,7 @@ impl App {
         let color = match level {
             0..=10 => colors.danger,
             11..=20 => colors.warn,
-            _ => colors.success,
+            _ => colors.good,
         };
         ui.horizontal(|ui| {
             ui.label(RichText::new(format!("{level}%")).font(theme::font_strong(36.0)).color(colors.text));
@@ -48,7 +48,7 @@ impl App {
             }
         });
         let (track, _) = ui.allocate_exact_size(vec2(ui.available_width(), 8.0), Sense::hover());
-        ui.painter().rect_filled(track, CornerRadius::same(4), colors.raised);
+        ui.painter().rect_filled(track, CornerRadius::same(4), colors.track);
         if level > 0 {
             let x = track.left() + track.width() * f32::from(level.min(100)) / 100.0;
             let fill = Rect::from_min_max(track.min, pos2(x, track.bottom()));

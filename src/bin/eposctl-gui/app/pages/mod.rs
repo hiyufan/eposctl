@@ -74,7 +74,7 @@ fn exe_input(ui: &mut Ui, input: &mut String, hint: &str, button: &str) -> Optio
 impl App {
     /// The current page, scrollable.
     pub(super) fn page(&mut self, ui: &mut Ui, d: &DevState) {
-        const SCROLL_GUTTER: i8 = 12;
+        const SCROLL_GUTTER: i8 = 14;
         let mut viewport = ui.available_rect_before_wrap();
         viewport.max.x += f32::from(SCROLL_GUTTER);
         let area = egui::ScrollArea::vertical()
@@ -114,24 +114,25 @@ impl App {
         let colors = theme::colors(ui);
         ui.horizontal(|ui| {
             ui.add_space(4.0);
-            let (mark, _) = ui.allocate_exact_size(vec2(32.0, 32.0), Sense::hover());
+            let (mark, _) = ui.allocate_exact_size(vec2(26.0, 26.0), Sense::hover());
             ui.painter().image(
                 self.brand.id(),
                 mark,
                 Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
                 egui::Color32::WHITE,
             );
-            ui.label(RichText::new("eposctl").font(theme::font_strong(21.0)).color(colors.text));
+            ui.label(RichText::new("eposctl").font(theme::font_strong(17.0)).color(colors.text));
         });
-        ui.add_space(theme::SECTION_GAP);
+        ui.add_space(theme::GAP);
 
-        for (page, icon) in [
-            (Page::Sound, Icon::Sound),
-            (Page::Mic, Icon::Mic),
-            (Page::Device, Icon::Device),
-            (Page::Settings, Icon::Settings),
+        ui.spacing_mut().item_spacing.y = 4.0;
+        for (page, icon, tile) in [
+            (Page::Sound, Icon::Sound, theme::TILE_SOUND),
+            (Page::Mic, Icon::Mic, theme::TILE_MIC),
+            (Page::Device, Icon::Device, theme::TILE_DEVICE),
+            (Page::Settings, Icon::Settings, theme::TILE_SETTINGS),
         ] {
-            if nav_item(ui, icon, page.label(s), self.view.page == page) {
+            if nav_item(ui, (icon, tile), page.label(s), self.view.page == page) {
                 self.go_to(page);
             }
         }
@@ -141,7 +142,7 @@ impl App {
             let connected = self.editor.device().is_some();
             ui.horizontal(|ui| {
                 ui.add_space(4.0);
-                widgets::dot(ui, if connected { colors.success } else { colors.subdued });
+                widgets::dot(ui, if connected { colors.good } else { colors.subdued });
                 widgets::desc(ui, if connected { s.linked } else { s.apo_missing_short });
             });
             ui.horizontal(|ui| {
@@ -156,14 +157,14 @@ impl App {
         let s = self.s();
         let colors = theme::colors(ui);
         let title = |ui: &mut Ui| {
-            ui.label(RichText::new(self.view.page.label(s)).font(theme::font_strong(32.0)).color(colors.text));
+            ui.label(RichText::new(self.view.page.label(s)).font(theme::font_strong(28.0)).color(colors.text));
         };
         widgets::split_row(ui, title, |ui| {
             Frame::new()
                 .fill(colors.panel)
                 .stroke(Stroke::new(1.0, colors.line))
-                .inner_margin(Margin::symmetric(12, 5))
-                .corner_radius(CornerRadius::same(14))
+                .inner_margin(Margin::symmetric(14, 2))
+                .corner_radius(CornerRadius::same(19))
                 .show(ui, |ui| self.header_device(ui, d));
         });
     }
@@ -173,34 +174,31 @@ impl App {
         let colors = theme::colors(ui);
         let (status, indicator) = match (d.dongle, d.linked) {
             (false, _) => (s.dongle_missing, colors.subdued),
-            (true, Some(true)) => (s.linked, colors.success),
+            (true, Some(true)) => (s.linked, colors.good),
             (true, _) => (s.not_linked, colors.warn),
         };
         // The header lays this capsule out from the right edge.
         if let (true, Some(true), Some(b)) = (d.dongle, d.linked, d.battery) {
-            ui.label(RichText::new(format!("{b}%")).font(theme::font_strong(14.0)).color(colors.text));
+            ui.label(RichText::new(format!("{b}%")).font(theme::font(13.0)).color(colors.text));
             widgets::battery(ui, b);
             ui.add_space(4.0);
         }
         widgets::desc(ui, status);
         widgets::dot(ui, indicator);
         ui.label(
-            RichText::new(d.product.as_deref().unwrap_or(s.headset)).font(theme::font_strong(14.0)).color(colors.text),
+            RichText::new(d.product.as_deref().unwrap_or(s.headset)).font(theme::font_strong(13.0)).color(colors.text),
         );
-        let (glyph, _) = ui.allocate_exact_size(vec2(28.0, 28.0), Sense::hover());
-        ui.painter().rect_filled(glyph, CornerRadius::same(8), colors.accent_dim);
-        icons::paint(ui.painter(), glyph.shrink(6.0), Icon::Device, colors.accent);
+        let (glyph, _) = ui.allocate_exact_size(vec2(16.0, 16.0), Sense::hover());
+        icons::paint(ui.painter(), glyph, Icon::Device, colors.secondary);
     }
 
     /// Placeholder while the EPOS driver's channel is not found.
     fn apo_missing(&self, ui: &mut Ui) {
         let s = self.s();
-        let colors = theme::colors(ui);
         widgets::card(ui, |ui| {
             ui.horizontal_top(|ui| {
                 let (r, _) = ui.allocate_exact_size(vec2(48.0, 48.0), Sense::hover());
-                ui.painter().rect_filled(r, CornerRadius::same(14), colors.accent_dim);
-                icons::paint(ui.painter(), r.shrink(12.0), Icon::Sound, colors.accent);
+                widgets::tile(ui.painter(), r, Icon::Sound, theme::TILE_SOUND);
                 ui.add_space(8.0);
                 ui.vertical(|ui| apo_missing_text(ui, s));
             });
@@ -217,25 +215,26 @@ fn apo_missing_text(ui: &mut Ui, s: &Strings) {
     });
 }
 
-/// One entry of the navigation rail. True when clicked.
-fn nav_item(ui: &mut Ui, icon: Icon, label: &str, selected: bool) -> bool {
+/// One entry of the sidebar: a coloured icon tile and a label. True when clicked.
+fn nav_item(ui: &mut Ui, (icon, tile): (Icon, egui::Color32), label: &str, selected: bool) -> bool {
+    const R: u8 = theme::R_SMALL;
     let colors = theme::colors(ui);
-    let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), theme::CONTROL_HEIGHT), Sense::click());
-    let hot = ui.ctx().animate_bool_with_time(resp.id, resp.hovered(), 0.14);
-    let tint = if selected { colors.accent_dim } else { colors.sidebar.lerp_to_gamma(colors.hover, hot) };
-    let color = if selected { colors.accent } else { colors.text };
+    let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 36.0), Sense::click());
+    let hot = ui.ctx().animate_bool_responsive(resp.id, resp.hovered());
+    let (fill, text) = if selected {
+        (colors.accent, colors.on_accent)
+    } else {
+        (colors.sidebar.lerp_to_gamma(colors.pressed, hot * 0.6), colors.text)
+    };
     let p = ui.painter();
-    p.rect_filled(rect, CornerRadius::same(12), tint);
-    if selected {
-        let bar = Rect::from_center_size(pos2(rect.left() + 3.0, rect.center().y), vec2(3.0, 18.0));
-        p.rect_filled(bar, CornerRadius::same(2), colors.accent);
-    }
+    p.rect_filled(rect, CornerRadius::same(R), fill);
     if resp.has_focus() {
-        p.rect_stroke(rect, CornerRadius::same(12), Stroke::new(1.5, colors.accent), egui::StrokeKind::Inside);
+        let ring = Stroke::new(2.0, colors.tint.gamma_multiply(0.7));
+        p.rect_stroke(rect.expand(1.0), CornerRadius::same(R + 1), ring, egui::StrokeKind::Outside);
     }
     let y = rect.center().y;
-    icons::paint(p, Rect::from_center_size(pos2(rect.left() + 22.0, y), vec2(19.0, 19.0)), icon, color);
-    p.text(pos2(rect.left() + 42.0, y), Align2::LEFT_CENTER, label, theme::font_strong(14.0), color);
+    widgets::tile(p, Rect::from_center_size(pos2(rect.left() + 20.0, y), vec2(24.0, 24.0)), icon, tile);
+    p.text(pos2(rect.left() + 42.0, y), Align2::LEFT_CENTER, label, theme::font(14.0), text);
     if resp.hovered() {
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
     }

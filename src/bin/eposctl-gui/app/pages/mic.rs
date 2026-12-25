@@ -10,6 +10,7 @@ use super::super::{App, EqTarget};
 use crate::mic_calibration::{Result as GainResult, SECONDS, Status as GainStatus};
 use crate::mic_tools::{MicStatus, RECORD_SECONDS};
 use crate::theme;
+use crate::widgets::Segment;
 use crate::worker::{Cmd, DevState};
 use crate::{eq, widgets};
 
@@ -64,9 +65,13 @@ impl App {
 
     fn mic_tool_cards(&mut self, ui: &mut Ui, mic: &MicStatus) {
         if ui.available_width() >= 620.0 {
-            ui.columns(2, |columns| {
-                widgets::card(&mut columns[0], |ui| self.mic_calibration(ui, mic));
-                widgets::card(&mut columns[1], |ui| self.mic_test(ui, mic));
+            ui.scope(|ui| {
+                let spacing = std::mem::replace(&mut ui.spacing_mut().item_spacing.x, theme::GAP);
+                ui.columns(2, |columns| {
+                    columns.iter_mut().for_each(|c| c.spacing_mut().item_spacing.x = spacing);
+                    widgets::card(&mut columns[0], |ui| self.mic_calibration(ui, mic));
+                    widgets::card(&mut columns[1], |ui| self.mic_test(ui, mic));
+                });
             });
         } else {
             widgets::card(ui, |ui| self.mic_calibration(ui, mic));
@@ -217,10 +222,9 @@ impl App {
             });
         };
         widgets::split_row(ui, title, |ui| {
-            for (l, label) in [(2, s.nr_strong), (1, s.nr_medium), (0, s.nr_off)] {
-                if widgets::chip(ui, label, level == l).clicked() && level != l {
-                    let _ = self.tx.send(Cmd::SetNoiseReduction(l));
-                }
+            let choices = [Segment::new(0, s.nr_off), Segment::new(1, s.nr_medium), Segment::new(2, s.nr_strong)];
+            if let Some(l) = widgets::segmented(ui, level, &choices) {
+                let _ = self.tx.send(Cmd::SetNoiseReduction(l));
             }
         });
     }
