@@ -46,7 +46,7 @@ eposctl 直接和驱动通信，不用官方软件、也不用它的后台服务
 
 | | |
 |---|---|
-| **音效** | 鼠标拖动的九段均衡器，出厂预设（音乐、电竞、电影、平直），虚拟 7.1 环绕声，混响，撤销/重做，与修改前对比 |
+| **音效** | 鼠标拖动的九段均衡器，出厂预设（音乐、电竞、电影、平直），虚拟 7.1 环绕声（会检查 Windows 是否真的输出 7.1），混响，撤销/重做，与修改前对比 |
 | **游戏预设** | 针对 H3PRO Hybrid 微调的**无畏契约**、**三角洲行动**、**使命召唤**和**绝地求生**脚步预设（[曲线与依据](docs/game-presets.md)） |
 | **麦克风** | 噪声门、耳机自带降噪（关 / 中 / 强）、侧音、九段麦克风均衡器（含官方“温暖”和“清晰”预设）、实时电平表、一键静音 |
 | **我的预设** | 保存、覆盖，导入导出 JSON；可以直接载入 [AutoEQ](https://github.com/jaakkopasanen/AutoEq) / Equalizer APO 的 EQ 文件 |
@@ -195,7 +195,7 @@ eposctl report [--query]         # 生成只读的设备报告，用于提 issue
 eposctl suite [on|off]           # 官方 Gaming Suite 的后台服务和程序（off 会保留驱动）
 eposctl raw --probe              # 只读的 HID 查询，用于研究协议
 
-eposctl audio                    # Windows 播放/录音设备，* 为默认
+eposctl audio                    # Windows 播放/录音设备，* 为默认；并显示耳机的声道数
 eposctl audio default speaker    # 设为默认设备（名称的一部分即可）
 eposctl audio default mic --input
 eposctl audio sessions           # 默认设备上正在播放的程序及音量

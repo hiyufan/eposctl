@@ -60,10 +60,21 @@ pub fn animations_enabled() -> bool {
 
 /// Open a web page in the user's browser.
 pub fn open_url(url: &str) {
+    shell_open(url, None);
+}
+
+/// Open the playback tab of the classic Windows sound settings, which is where
+/// a device's channels are chosen.
+pub fn open_playback_devices() {
+    shell_open("control.exe", Some("mmsys.cpl,,0"));
+}
+
+fn shell_open(target: &str, args: Option<&str>) {
     use windows_sys::Win32::UI::Shell::ShellExecuteW;
     use windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
-    let (verb, url) = (wide("open"), wide(url));
+    let (verb, target, args) = (wide("open"), wide(target), args.map(wide));
+    let args = args.as_ref().map_or(std::ptr::null(), Vec::as_ptr);
     let null = std::ptr::null();
     // SAFETY: the strings are NUL-terminated and outlive the call.
-    unsafe { ShellExecuteW(std::ptr::null_mut(), verb.as_ptr(), url.as_ptr(), null, null, SW_SHOWNORMAL) };
+    unsafe { ShellExecuteW(std::ptr::null_mut(), verb.as_ptr(), target.as_ptr(), args, null, SW_SHOWNORMAL) };
 }

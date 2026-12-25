@@ -2,7 +2,8 @@
 
 use std::io;
 
-use eposctl::audio::{self, Flow};
+use eposctl::audio::format::{self, Playback};
+use eposctl::audio::{self, Endpoint, Flow};
 
 use crate::args::AudioCmd;
 
@@ -25,10 +26,25 @@ fn list() -> io::Result<()> {
         println!("{title}");
         for ep in audio::endpoints(flow).map_err(win)? {
             let mark = if default.as_deref() == Some(ep.id.as_str()) { "*" } else { " " };
-            println!("  {mark} {}", ep.name);
+            println!("  {mark} {}{}", ep.name, format_note(flow, &ep));
         }
     }
     Ok(())
+}
+
+/// For EPOS playback devices: the format Windows uses, since surround needs 7.1.
+fn format_note(flow: Flow, ep: &Endpoint) -> String {
+    if flow != Flow::Output || !audio::is_epos(&ep.name) {
+        return String::new();
+    }
+    let Ok(p) = format::playback(&ep.id) else { return String::new() };
+    let hint = match p {
+        Playback { offers_7_1: _, mix } if mix.is_7_1() => "",
+        Playback { offers_7_1: Some(true), .. } => "; 7.1 available",
+        Playback { offers_7_1: Some(false), .. } => "; no 7.1",
+        Playback { offers_7_1: None, .. } => "; 7.1 unknown",
+    };
+    format!("  ({} ch, {} Hz{hint})", p.mix.channels, p.mix.rate)
 }
 
 fn set_default(device: &str, input: bool) -> io::Result<()> {

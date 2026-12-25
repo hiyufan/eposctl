@@ -157,6 +157,17 @@ This works while the official service is still running: a speaker EQ written
 this way was audible at once (bass boost with treble cut sounded muffled), and
 the service had not overwritten it 3 seconds later (observed).
 
+## Speaker formats
+
+From `EAPO.dll` (`IsInputFormatSupported` path @ `0x180261cb0`): the speaker path
+takes 32-bit float with equal input and output formats, either 48 kHz with 8
+channels (mask `0x63F`, 7.1) or 1 channel (mask `4`), or 96 kHz stereo. Surround
+is applied to both the 8-channel and the stereo format, but only 7.1 input carries
+directions; the official app's tooltip also says it works best with a 7.1 source.
+eposctl warns when Windows uses another format for a device that offers 7.1.
+On an H3PRO dongle Windows used 8 channels at 48 kHz (mask `0x63F`), and the driver
+accepted that layout in exclusive mode as 16-bit PCM, not 24-bit (observed).
+
 ## Factory presets (as written by the official UI)
 
 The preset XML files hold 5 sliders (-127..127); the APO has 9 bands. These are

@@ -41,6 +41,7 @@ mod official;
 mod osd;
 mod peq;
 mod strings;
+mod surround_input;
 mod theme;
 mod tray;
 mod updates;

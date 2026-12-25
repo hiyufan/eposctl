@@ -46,6 +46,7 @@ Plans, not promises. Items that need reverse engineering are marked **RE**.
 - [x] Name and battery on screen when the headset connects; pause media when it is switched off
 - [x] A preset for noise cancelling on and one for off
 - [x] Play / pause on the smart button
+- [x] A warning when surround is on but Windows sends the headset something other than 7.1
 - [x] The official app's Warm and Clear voice presets for the microphone EQ
 
 ## Research track (runs alongside the above)

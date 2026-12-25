@@ -48,7 +48,7 @@ directly, so you keep every setting without the old app or its background servic
 
 | | |
 |---|---|
-| **Sound** | 9-band EQ you drag with the mouse, factory presets (music, esport, movie, flat), virtual 7.1 surround, reverb, undo/redo, compare to before |
+| **Sound** | 9-band EQ you drag with the mouse, factory presets (music, esport, movie, flat), virtual 7.1 surround with a check that Windows really sends 7.1, reverb, undo/redo, compare to before |
 | **Game presets** | Footstep-oriented tuning for the H3PRO Hybrid in **VALORANT**, **Delta Force**, **Call of Duty** and **PUBG** ([curves and evidence](docs/game-presets.md)) |
 | **Microphone** | Noise gate, the headset's own noise reduction (off / medium / strong), sidetone, 9-band mic EQ with the official Warm and Clear presets, live level meter, mute by hotkey |
 | **Your presets** | Save, overwrite, import and export as JSON; load an [AutoEQ](https://github.com/jaakkopasanen/AutoEq) or Equalizer APO file |
@@ -228,7 +228,7 @@ eposctl report [--query]         # read-only device report for a GitHub issue
 eposctl suite [on|off]           # the official Gaming Suite's service and app (off keeps the driver)
 eposctl raw --probe              # read-only HID queries, for protocol research
 
-eposctl audio                    # Windows playback/recording devices, * = default
+eposctl audio                    # Windows playback/recording devices, * = default; channels of the headset
 eposctl audio default speaker    # make a device the default (part of its name)
 eposctl audio default mic --input
 eposctl audio sessions           # programs playing on the default device, with volume

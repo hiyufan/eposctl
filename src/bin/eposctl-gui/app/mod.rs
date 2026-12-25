@@ -26,6 +26,7 @@ use crate::mic_mute::MicMute;
 use crate::mic_tools::MicTools;
 use crate::osd::Osd;
 use crate::strings::{Strings, t};
+use crate::surround_input::SurroundInput;
 use crate::theme;
 use crate::tray::{self, Tray};
 use crate::updates::Updates;
@@ -70,6 +71,7 @@ pub struct App {
     mic_tools: MicTools,
     mic_mute: MicMute,
     osd: Osd,
+    surround_input: SurroundInput,
     /// The official EPOS Gaming Suite next to eposctl.
     official: crate::official::Official,
     updates: Updates,
@@ -148,6 +150,7 @@ impl App {
             mic_tools: MicTools::default(),
             mic_mute: MicMute::default(),
             osd: Osd::spawn(),
+            surround_input: SurroundInput::default(),
             official: crate::official::Official::default(),
             updates: Updates::default(),
             autostart: autostart::is_enabled(),
