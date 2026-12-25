@@ -158,6 +158,9 @@ downloads or installs anything by itself. Turn it off in Settings → "Check for
   used list or type `game.exe`) and the preset changes when it comes to the front.
   Other programs get the "other programs" preset, or nothing changes. Changes
   you make by hand stay until you switch to a program with a different preset.
+  A rule can also carry the microphone EQ, noise gate, sidetone, noise reduction and
+  game / voice balance: adjust them, then click "+ Mic and voice" to record them. To get
+  your usual settings back after the game, record them for "Other programs" too.
 - **Mute the microphone** on the Mic page, from the tray menu, with a global hotkey
   (Ctrl+Alt+M by default) or with the H3PRO's smart button. It is Windows' own mute
   switch, so it applies to every program, and it stays as it is when eposctl quits.

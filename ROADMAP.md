@@ -41,7 +41,7 @@ Plans, not promises. Items that need reverse engineering are marked **RE**.
 ## After 0.4
 
 - [x] Microphone mute by hotkey, smart button and tray menu, with an on-screen hint and a tone
-- [ ] Per-program rules that also carry the microphone, sidetone and balance settings
+- [x] Per-program rules that also carry the microphone, sidetone and balance settings
 - [ ] Lower the game while voice chat is talking
 
 ## Research track (runs alongside the above)

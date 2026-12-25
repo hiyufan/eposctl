@@ -10,7 +10,7 @@ use eposctl::hid::EPOS_VID;
 
 use super::App;
 use super::pages::Page;
-use crate::autoswitch::Next;
+use crate::autoswitch::{Next, Target};
 use crate::catalog::PresetId;
 use crate::config::SmartButton;
 use crate::devswitch;
@@ -144,13 +144,22 @@ impl App {
         match self.auto.poll(&self.cfg.auto) {
             Next::Nothing => {}
             Next::WaitFor(wait) => ctx.request_repaint_after(wait),
-            Next::Apply(rule) => {
-                if let Some(id) = PresetId::from_rule(&rule, &self.cfg.custom_presets)
-                    && self.apply_preset(id)
-                {
-                    self.preset_hint(id);
-                }
-            }
+            Next::Apply(target) => self.apply_target(target),
+        }
+    }
+
+    /// Switch to what the program in front asks for, and say so on screen.
+    fn apply_target(&mut self, target: Target) {
+        let preset = target.preset.and_then(|rule| PresetId::from_rule(&rule, &self.cfg.custom_presets));
+        let applied = preset.filter(|&id| self.apply_preset(id));
+        let voice = target.voice.is_some();
+        if let Some(v) = target.voice {
+            self.apply_voice(&v);
+        }
+        match applied {
+            Some(id) => self.preset_hint(id),
+            None if voice => self.voice_hint(),
+            None => {}
         }
     }
 
@@ -161,10 +170,8 @@ impl App {
         let linked = d.linked == Some(true);
         let battery = d.battery.filter(|_| linked);
 
-        if let Some(event) = self.follower.observe(d.linked)
-            && self.cfg.device_switch.enabled
-        {
-            devswitch::apply(event, &self.cfg.device_switch);
+        if let Some(event) = self.follower.observe(d.linked) {
+            self.headset_power(event);
         }
         if let Some(rate) = self.battery.observe(battery, Instant::now()) {
             self.cfg.battery_rate = Some(rate);
@@ -182,6 +189,19 @@ impl App {
             t.set_surround(surround);
             t.set_muted(self.mic_mute.state());
             t.update(battery, linked, tip);
+        }
+    }
+
+    fn headset_power(&mut self, event: devswitch::Event) {
+        if self.cfg.device_switch.enabled {
+            devswitch::apply(event, &self.cfg.device_switch);
+        }
+        // A rule applied while the headset was off could not reach it.
+        if event == devswitch::Event::On
+            && self.cfg.auto.enabled
+            && let Some(v) = self.auto.voice().cloned()
+        {
+            self.send_voice(&v);
         }
     }
 

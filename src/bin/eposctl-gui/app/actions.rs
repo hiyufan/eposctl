@@ -4,15 +4,17 @@
 use eframe::egui::{self, Key, Modifiers, Ui};
 use eposctl::apo::layout::BANDS;
 
+use super::pages::mix_text;
 use super::{App, EqTarget, read_with};
 use crate::battery;
 use crate::catalog::{self, PresetId};
-use crate::config;
+use crate::config::{self, VoiceSetup};
 use crate::dialog;
 use crate::hotkeys::Combo;
 use crate::mic_mute;
 use crate::osd::Glyph;
 use crate::widgets::Notice;
+use crate::worker::Cmd;
 
 impl App {
     // ---- presets ----
@@ -54,6 +56,63 @@ impl App {
         if let Some(t) = &mut self.tray {
             t.set_menu(s, &presets);
         }
+    }
+
+    // ---- voice setups of per-program rules ----
+
+    /// The microphone, sidetone and balance settings as they are now; `None`
+    /// if none of them can be read.
+    pub(super) fn current_voice(&self) -> Option<VoiceSetup> {
+        let settings = self.editor.settings();
+        let d = self.dev.lock().unwrap();
+        let linked = d.linked == Some(true);
+        let mix = &self.cfg.chat_mix;
+        let v = VoiceSetup {
+            mic_eq: settings.map(eposctl::apo::Settings::mic_eq),
+            noise_gate: settings.map(eposctl::apo::Settings::noise_gate),
+            sidetone: d.sidetone.filter(|_| linked),
+            noise_reduction: d.noise_reduction.filter(|_| linked),
+            balance: mix.enabled.then_some(mix.balance),
+        };
+        (v != VoiceSetup::default()).then_some(v)
+    }
+
+    pub(super) fn apply_voice(&mut self, v: &VoiceSetup) {
+        if v.mic_eq.is_some() || v.noise_gate.is_some() {
+            self.apply(|s| {
+                if let Some(gains) = &v.mic_eq {
+                    s.set_mic_eq(gains);
+                }
+                if let Some(gate) = v.noise_gate {
+                    s.set_noise_gate(gate);
+                }
+            });
+        }
+        if let Some(b) = v.balance
+            && self.cfg.chat_mix.enabled
+        {
+            self.cfg.chat_mix.balance = b.clamp(-1.0, 1.0);
+            self.mark_dirty();
+        }
+        self.send_voice(v);
+    }
+
+    /// Send the part the headset keeps itself, where it differs.
+    pub(super) fn send_voice(&self, v: &VoiceSetup) {
+        let (sidetone, noise_reduction) = {
+            let d = self.dev.lock().unwrap();
+            (d.sidetone, d.noise_reduction)
+        };
+        if let Some(level) = v.sidetone.filter(|_| v.sidetone != sidetone) {
+            let _ = self.tx.send(Cmd::SetSidetone(level.min(255)));
+        }
+        if let Some(level) = v.noise_reduction.filter(|_| v.noise_reduction != noise_reduction) {
+            let _ = self.tx.send(Cmd::SetNoiseReduction(level.min(2)));
+        }
+    }
+
+    pub(super) fn voice_hint(&self) {
+        self.hint(Glyph::Mic, self.s().voice_applied);
     }
 
     // ---- microphone ----
@@ -144,18 +203,8 @@ impl App {
         if m.enabled {
             m.balance = ((m.balance + by) * 10.0).round().clamp(-10.0, 10.0) / 10.0;
             self.mark_dirty();
-            self.hint(Glyph::Sound, &self.mix_status());
+            self.hint(Glyph::Sound, &mix_text(self.s(), self.cfg.chat_mix.balance));
         }
-    }
-
-    /// Which side of the balance is lowered, and by how much.
-    pub(super) fn mix_status(&self) -> String {
-        let (s, b) = (self.s(), self.cfg.chat_mix.balance);
-        if b.abs() < 0.005 {
-            return s.mix_center.to_owned();
-        }
-        let side = if b > 0.0 { s.mix_game } else { s.mix_voice };
-        s.mix_lowered.replace("{side}", side).replace("{pct}", &format!("{:.0}", b.abs() * 100.0))
     }
 
     // ---- battery ----

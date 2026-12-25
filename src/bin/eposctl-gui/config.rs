@@ -182,6 +182,21 @@ impl Last {
     }
 }
 
+/// Microphone and voice settings a per-program rule can carry besides its
+/// preset. `None` leaves that setting alone.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct VoiceSetup {
+    pub mic_eq: Option<[f32; BANDS]>,
+    pub noise_gate: Option<f32>,
+    /// On the UI's 0..=255 scale.
+    pub sidetone: Option<u16>,
+    /// The headset's own noise reduction, 0..=2.
+    pub noise_reduction: Option<u16>,
+    /// Game/voice balance; only used while that feature is on.
+    pub balance: Option<f32>,
+}
+
 /// A program and the preset to use while it is in the foreground.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct AppRule {
@@ -189,6 +204,8 @@ pub struct AppRule {
     pub exe: String,
     /// A factory preset name (`music`) or `custom:<name>` for a saved preset.
     pub preset: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub voice: Option<VoiceSetup>,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -197,6 +214,8 @@ pub struct AutoPresets {
     pub enabled: bool,
     /// Preset for programs without a rule; `None` leaves the sound as it is.
     pub default: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub default_voice: Option<VoiceSetup>,
     pub rules: Vec<AppRule>,
 }
 
@@ -433,6 +452,17 @@ mod tests {
         assert_eq!(added, 2);
         let names: Vec<_> = have.iter().map(|p| p.name.as_str()).collect();
         assert_eq!(names, ["Game", "Voice", "Voice (2)", "New"]);
+    }
+
+    #[test]
+    fn rules_from_before_voice_setups_still_load() {
+        let old = r#"{"enabled":true,"default":"flat","rules":[{"exe":"a.exe","preset":"music"}]}"#;
+        let mut auto: AutoPresets = serde_json::from_str(old).unwrap();
+        assert!(auto.enabled && auto.default_voice.is_none() && auto.rules[0].voice.is_none());
+
+        auto.rules[0].voice = Some(VoiceSetup { sidetone: Some(40), ..Default::default() });
+        let back: AutoPresets = serde_json::from_str(&serde_json::to_string(&auto).unwrap()).unwrap();
+        assert_eq!(back.rules, auto.rules);
     }
 
     #[test]
