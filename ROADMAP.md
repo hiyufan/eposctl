@@ -38,7 +38,7 @@ Plans, not promises. Items that need reverse engineering are marked **RE**.
       (from community sources, tuned for the H3 series; not yet tried in game)
 - [x] Import of Equalizer APO / AutoEQ files
 
-## After 0.4
+## 0.5
 
 - [x] Microphone mute by hotkey, smart button and tray menu, with an on-screen hint and a tone
 - [x] Per-program rules that also carry the microphone, sidetone and balance settings
@@ -54,7 +54,7 @@ Plans, not promises. Items that need reverse engineering are marked **RE**.
 - [x] Microphone noise reduction in the headset (`0A/11`, 0-2; values from the official UI),
       in the CLI (`eposctl noise-reduction`) and on the Mic page
 - [x] Auto power-off on the H3PRO (`01/20` reads it, `01/1F` sets it; other models use `08/EF`),
-      in the CLI (`eposctl auto-off`) and on the Device page. Not yet tried on a headset.
+      in the CLI (`eposctl auto-off`) and on the Device page. Reading was tried on an H3PRO; setting was not.
 - [x] `eposctl raw` (and `raw --probe`): send read-only HID requests to decode the unknown getters
       (`0A/12`, `0A/17`, `01/14`, `06/14`). Setters (`0A/11`, `0A/16`, `06/32`)
       are tried one at a time with read-back, because they may persist on the headset.
